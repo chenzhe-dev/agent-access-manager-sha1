@@ -80,4 +80,12 @@ python tools/check_source.py
 
 不要提交真实口令、Token、`.env`、`codex.config.json`、`auth.json`、设备信任记录、私钥、证书或运行日志。`.gitignore` 是辅助措施，提交前仍需检查文件及 Git 历史。发现问题请参考 [SECURITY.md](SECURITY.md)。
 
-本项目不包含上游 Codex Mobile 的源代码；该服务需独立安装并遵循其许可证。本仓库暂未选定开源许可证；公开可见不代表授予任意使用或分发许可。
+本项目不包含上游 Codex Mobile 的源代码；该服务需独立安装并遵循其 MIT 许可证。若后续纳入第三方代码，须保留其适用的版权与许可声明。
+
+## 作者与许可证
+
+Created and maintained by [chenzhe-dev](https://github.com/chenzhe-dev).
+
+Copyright 2026 chenzhe-dev
+
+Licensed under the Apache License, Version 2.0. 详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
