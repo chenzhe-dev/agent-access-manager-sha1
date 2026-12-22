@@ -221,3 +221,42 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Agent Access Manager
+# Credentials and deployment-specific configuration
+.env
+.env.*
+!.env.example
+settings.env
+codex.config.json
+auth.json
+trusted-devices.json
+pending-devices.json
+*.key
+*.pem
+*.cer
+*.crt
+*.p12
+*.pfx
+.codex/
+
+# Runtime state and build artifacts
+data/
+*.sock
+*.pid
+*.log
+*.db
+*.db3
+*.sqlite*
+*.fpk
+dist/
+build/
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

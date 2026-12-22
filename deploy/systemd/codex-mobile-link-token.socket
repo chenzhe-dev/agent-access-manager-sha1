@@ -1,0 +1,12 @@
+[Unit]
+Description=Codex login address application token helper
+
+[Socket]
+ListenStream=/run/codex-mobile-link-token.sock
+SocketUser=nas-codex
+SocketGroup=codex-mobile-link
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

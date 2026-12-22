@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+# Optional deployment settings, shared with the systemd helpers.
+if test -r /etc/agent-access-manager/settings.env; then
+    set -a
+    . /etc/agent-access-manager/settings.env
+    set +a
+fi
+server="$TRIM_APPDEST/server/server.py"
+socket="$TRIM_APPDEST/link.sock"
+pidfile="$TRIM_PKGVAR/link.pid"
+
+running() {
+    test -r "$pidfile" || return 1
+    read -r pid < "$pidfile" || return 1
+    case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+    test -r "/proc/$pid/cmdline" || return 1
+    tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$server"
+}
+
+case "${1:-}" in
+    start)
+        if running; then test -S "$socket"; exit; fi
+        umask 077
+        /usr/bin/python3 "$server" "$socket" </dev/null >>"$TRIM_PKGVAR/link.log" 2>&1 &
+        printf '%s\n' "$!" > "$pidfile"
+        for attempt in 1 2 3 4 5; do
+            sleep 1
+            if running && test -S "$socket"; then exit 0; fi
+        done
+        exit 1
+        ;;
+    stop)
+        if running; then
+            kill -TERM "$pid"
+            for attempt in 1 2 3 4 5; do
+                if ! running; then break; fi
+                sleep 1
+            done
+            if running; then exit 1; fi
+        fi
+        if test -e "$pidfile"; then unlink "$pidfile"; fi
+        ;;
+    status)
+        if running && test -S "$socket"; then exit 0; fi
+        exit 3
+        ;;
+    *) exit 1 ;;
+esac

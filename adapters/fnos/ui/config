@@ -1,0 +1,21 @@
+{
+  ".url": {
+    "codex-mobile-link.Application": {
+      "title": "复制 Codex 登录地址",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "https",
+      "gatewayPrefix": "/app/codex-mobile-link",
+      "gatewaySocket": "link.sock",
+      "url": "/app/codex-mobile-link",
+      "allUsers": false,
+      "control": {
+        "auth": 1,
+        "port": 2,
+        "path": 2,
+        "fullUrl": 2
+      },
+      "noDisplay": false
+    }
+  }
+}

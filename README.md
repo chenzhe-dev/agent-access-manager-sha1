@@ -1,2 +1,83 @@
-# agent-access-manager
-A cross-platform access manager for AI assistants, with connection sharing, device approval, and extensible integrations.
+# Agent Access Manager
+
+面向 AI 助手的访问管理工具。当前提供 **飞牛 fnOS + Codex Mobile** 适配：在飞牛桌面应用中获取登录地址、打开聊天页面、复制当前访问口令。
+
+项目希望通过独立适配器逐步支持其他操作系统和 AI 服务；**目前没有实现跨平台通用服务、多模型切换或设备审批界面**。
+
+## 当前功能
+
+- 检测指定网卡上的公网 IPv6，过滤临时、失效和未就绪地址。
+- 验证 HTTPS 证书和 Codex Mobile 的 Socket.IO WebSocket 握手。
+- 复制登录地址、打开 Codex Chat。
+- 点击后读取并复制当前 `AUTH_TOKEN`；口令不嵌入 HTML，不写入仓库。
+- 通过飞牛应用网关校验指定管理员身份。
+- 可选的本机修复服务：同步 IPv6 证书 SAN 与来源白名单；检查失败时回滚证书及配置。
+- 保留原应用 `codex-mobile-link` 的注册、图标和启停脚本。
+
+## 当前状态
+
+| 适配 / 功能 | 状态 |
+| --- | --- |
+| fnOS 桌面应用、地址及口令复制 | 已在原部署中运行 |
+| 本机 IPv6 证书与来源白名单修复 | 已实现，依赖现有 TLS、Docker nginx 和 Codex Mobile 部署 |
+| 从本仓库重新安装到全新 fnOS | 需按部署说明配置；尚未完成全新环境端到端验证 |
+| 设备申请审批、授权撤销 | 规划中 |
+| 飞牛系统通知中心提醒 | 尚未接通 |
+| 其他操作系统、其他 AI 服务 | 规划中 |
+
+本仓库是当前部署的源码整理版，不包含 Codex Mobile 本体、模型服务、运行凭据、私有 CA 或可直接安装的 FPK 发布包。
+
+## 目录
+
+```text
+adapters/fnos/
+  manifest, ICON*.PNG    飞牛应用元数据及图标
+  cmd/                  飞牛应用生命周期脚本
+  config/               应用权限及资源声明
+  ui/                   飞牛桌面入口
+  server/               地址检测、管理页面及口令读取服务
+  repair/               可选的证书与来源白名单修复
+deploy/
+  settings.env.example  部署参数示例，不包含秘密
+  systemd/              本机口令及修复服务模板
+docs/                   部署、架构和后续规划
+tests/                  隔离的功能与权限检查
+```
+
+## 使用与部署
+
+当前适配器依赖 fnOS 应用网关、Python 3.9+、Linux Unix socket 和已部署的 Codex Mobile。可选修复功能还依赖 OpenSSL、systemd、Docker nginx 及管理员自有的签发材料。
+
+请先阅读 [部署说明](docs/DEPLOYMENT.md)，按实际环境填写 `deploy/settings.env.example`。这里不是独立的 Codex 服务安装器，也不会申请或提供模型账号。
+
+部署完成后，以指定飞牛管理员登录 HTTPS 桌面，打开 **复制 Codex 登录地址**：
+
+1. 等待地址及 WebSocket 检查完成。
+2. 点击「复制地址」或「打开 Codex Chat」。
+3. 需要登录时点击「复制口令」。
+
+Web Clipboard API 受浏览器、HTTPS 和 iframe 权限影响，页面提供兼容复制尝试；浏览器拒绝时会显示失败提示。
+
+## 本地验证
+
+只需要 Python 标准库，无需访问 NAS、调用模型或消耗 API 配额：
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+如果已安装 Node.js，可以额外检查页面脚本：
+
+```sh
+python tools/check_source.py
+```
+
+## 扩展方向
+
+后续计划将宿主平台能力与 AI 服务能力分开：平台适配器负责身份、应用入口和通知；服务适配器负责连接地址、凭据读取及设备授权。当前代码仍针对 fnOS 与 Codex Mobile，详细边界见 [架构说明](docs/ARCHITECTURE.md) 和 [路线图](docs/ROADMAP.md)。
+
+## 凭据与授权
+
+不要提交真实口令、Token、`.env`、`codex.config.json`、`auth.json`、设备信任记录、私钥、证书或运行日志。`.gitignore` 是辅助措施，提交前仍需检查文件及 Git 历史。发现问题请参考 [SECURITY.md](SECURITY.md)。
+
+本项目不包含上游 Codex Mobile 的源代码；该服务需独立安装并遵循其许可证。本仓库暂未选定开源许可证；公开可见不代表授予任意使用或分发许可。

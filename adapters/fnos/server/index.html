@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>复制 Codex 登录地址</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 24px; }
+  main { max-width: 36rem; margin: auto; }
+  label, input { display: block; }
+  input { box-sizing: border-box; width: 100%; margin: .5rem 0 1rem; padding: .6rem; font: inherit; }
+  button, a { font: inherit; margin: 0 .5rem .5rem 0; }
+</style>
+<main>
+  <label for="url">Codex Chat 公网 IPv6 登录地址</label>
+  <input id="url" readonly dir="ltr">
+  <button id="copy" disabled>复制地址</button>
+  <button id="refresh">刷新地址</button>
+  <a id="open" hidden target="_blank" rel="noopener noreferrer">打开 Codex Chat</a>
+  <p id="status" role="status"></p>
+  <hr>
+  <p>Codex Mobile 登录口令</p>
+  <button id="copy-token">复制口令</button>
+  <p id="token-status" role="status"></p>
+</main>
+<script>
+const url = document.querySelector('#url');
+const copy = document.querySelector('#copy');
+const refresh = document.querySelector('#refresh');
+const link = document.querySelector('#open');
+const status = document.querySelector('#status');
+
+async function check() {
+  const response = await fetch('/app/codex-mobile-link/current', {cache: 'no-store'});
+  if (!response.headers.get('content-type')?.startsWith('application/json')) throw Error();
+  return response.json();
+}
+
+async function load() {
+  url.value = '';
+  copy.disabled = true;
+  refresh.disabled = true;
+  link.hidden = true;
+  link.removeAttribute('href');
+  status.textContent = '正在检查登录地址…';
+  try {
+    let result = await check();
+    if (result.repairable) {
+      status.textContent = '正在更新证书或来源白名单…';
+      const response = await fetch('/app/codex-mobile-link/repair', {
+        method: 'POST', headers: {'X-Codex-Link-Repair': '1'}, cache: 'no-store'
+      });
+      if (response.status === 202) {
+        for (let attempt = 0; attempt < 20 && result.repairable; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          result = await check();
+        }
+      }
+    }
+    if (!result.url) {
+      status.textContent = result.error + (result.repairable ? ' 自动更新未完成，请稍后刷新。' : '');
+      return;
+    }
+    url.value = result.url;
+    copy.disabled = false;
+    link.href = result.url;
+    link.hidden = false;
+    status.textContent = '';
+  } catch {
+    status.textContent = '读取失败，请确认已用飞牛管理员账号登录后刷新。';
+  } finally {
+    refresh.disabled = false;
+  }
+}
+
+copy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(url.value);
+  } catch {
+    url.focus();
+    url.select();
+    url.setSelectionRange(0, url.value.length);
+    if (!document.execCommand('copy')) {
+      status.textContent = '地址已选中，请手动复制。';
+      return;
+    }
+  }
+  status.textContent = '已复制';
+};
+const tokenButton = document.querySelector('#copy-token');
+const tokenStatus = document.querySelector('#token-status');
+tokenButton.onclick = async () => {
+  tokenButton.disabled = true;
+  tokenStatus.textContent = '正在读取口令…';
+  try {
+    const response = await fetch('/app/codex-mobile-link/copy-token', {
+      method: 'POST', headers: {'X-Codex-Link-Repair': '1'}, cache: 'no-store'
+    });
+    if (!response.ok || !response.headers.get('content-type')?.startsWith('text/plain')) throw Error();
+    const token = await response.text();
+    if (!token) throw Error();
+    try { await navigator.clipboard.writeText(token); }
+    catch {
+      const input = document.createElement('textarea');
+      input.value = token;
+      input.style.position = 'fixed';
+      input.style.opacity = '0';
+      document.body.append(input);
+      input.select();
+      try { if (!document.execCommand('copy')) throw Error(); }
+      finally { input.remove(); }
+    }
+    tokenStatus.textContent = '口令已复制';
+  } catch { tokenStatus.textContent = '复制失败，请确认已使用飞牛管理员账号登录 HTTPS 页面，或稍后重试。'; }
+  finally { tokenButton.disabled = false; }
+};
+refresh.onclick = load;
+load();
+</script>
+</html>

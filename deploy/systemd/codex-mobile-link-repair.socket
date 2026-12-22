@@ -1,0 +1,11 @@
+[Unit]
+Description=Local trigger for Codex public IPv6 HTTPS repair
+
+[Socket]
+ListenStream=/run/codex-mobile-link-repair.sock
+SocketUser=codex-mobile-link
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Synchronize Codex certificate and allowed origins with NAS IPv6
+RequiresMountsFor=/vol1 /home/nas-codex/codex-mobile
+
+[Service]
+EnvironmentFile=-/etc/agent-access-manager/settings.env
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/codex-mobile-link/repair.py
+UMask=0077
+TimeoutStartSec=100
