@@ -122,3 +122,91 @@ AAM_TEST_UPSTREAM_ROOT=/absolute/path/to/isolated-checkout node --test tests/ups
 在独立测试 NAS 中先验证 root 管理安装逻辑：创建 root:root 0755 的可信目录 /usr/local/libexec/agent-access-manager，检查整个父目录不可被 app/nas-codex 替换；以 root:root 0644 安装 device-service.py 和 device-query.mjs；安装 deploy/systemd/codex-mobile-link-device.{service,socket} 到受控 unit 目录，审核后才 daemon-reload/启用 socket，确认 owner/group/mode、SO_PEERCRED、ProtectHome=read-only 对实际路径生效。不要把 helper 放在可由应用账号修改的 appcenter/server 目录，不授予授权文件写权限。AAM 页面服务更新须另行批准；不要重启 Codex Mobile 或 Node。关闭/移除 helper 不删除 data/ 或配置。
 
 P3 可实现只读设备区域、真实能力和故障/过期提示；在用户决定是否接受最小上游改动之前，不提供可用的修改按钮。只有重新隔离验收批准/拒绝/撤销的持久化、并发与运行态效果，才能开放这些能力。
+
+## P2.1 固定版本最小补丁（评审候选，尚未通过开放门禁）
+
+### 源码身份与交付
+
+实际版本 0.1.0，commit `a6a8c7fe61b016985848271ea0edb0fc83a80988`。
+用户提供的只读源码快照及清单经核验：全部 1,064 个文件的 Git blob 与模式一致，重建 Git tree
+`2f4f13b9119a1cdfdbcd22d725f973cea67d74ae` 一致。非候选版本替代；没有提交源快照、
+配置或运行数据。完整上游不并入 AAM；保留独立 MIT 补丁及许可证，应用、回退、测试见
+[补丁说明](../patches/codex-mobile/README.md)。没有创建 fork 或向上游提交 PR。
+
+源码依据：`src/auth/devices.js` 是真实文件存储，`server.js` 中
+`approveDeviceAccess` / `revokeDeviceAccess` 决定运行态解锁、会话、推送和连接处理；
+`scripts/device.js` 是原 CLI；新增 `src/auth/device-admin.js` 是候选本机通道。
+
+### 候选实现
+
+- 单进程同步校验和写入：Linux gateway 持有数据目录专属 flock；固定系统 Python
+  使用继承的文件描述符获取 flock 和 SO_PEERCRED，非 shell、无用户拼接参数。另一个
+  已打补丁 gateway 不能拿到同一 writer lock。原 CLI approve/deny 写操作改为先向
+  gateway 查询 revision/ref，再调用同一管理通道；旧 CLI、手动改文件、不受控的
+  旧进程不能受此锁约束，切换时必须排除这些写入方。CLI 离线写入不再支持，阻断
+  静默直写的竞争。现有设备注册、secret 签发、lastSeen 及 native Socket.IO 仍在 gateway 内。
+- 在管理通道模式，因旧 native 客户端审批请求没有申请代次，暂拒绝
+  `user:approveDevice`、`user:denyDevice`、`devices:revoke` 和 TTY 快捷审批，
+  要求使用本机管理通道/CLI。这是评审候选的兼容性限制，不等于实现了原移动审批 UI
+  的无损回归。恢复原生审批必须增加代次或 revision 的查询与提交、更新对应客户端并测试。
+- 申请代次随机、全量快照含写入 generation，以进程内随机 HMAC 密钥生成 revision
+  和设备 ref。重启、任何表变动或 lastSeen/secret 写入使旧 revision 失效；严格区分
+  pending-only approve/deny 与 trusted-only revoke。冲突后刷新，不自动重放。全局 revision
+  保守，其他设备的写入也可能使请求失效。
+- 原始存储先保存 pending 移除，再保存真实 trust；pending 写失败不授权，trust 写失败
+  尝试恢复 pending，不报告成功。重复 approve 拒绝已有 trusted 凭据覆盖；secret
+  持久化失败回滚内存。两个文件并不是一个事务：进程崩溃、恢复写失败仍可能丢失
+  待批申请，需要重新申请及人工核对。没有第二份授权数据库。
+- 复用 revokeDeviceAccess 的 denied 事件、会话撤销、推送删除与 socket.disconnect，
+  检查在线连接、会话及推送数组；push 持久化失败不得报成功。不会主动终止 agent 任务。
+  未验证最终事件送达、旧凭据及磁盘推送回归前，不能将本候选称为可靠的运行态接口。
+- 运行中的 gateway 在 `CODEX_DEVICE_ADMIN=1` 时建立私有数据目录下的
+  `device-admin.sock`；仅非 root Linux、目录 0700、socket 0600，同 service UID
+  校验。保留原 AAM systemd socket/helper 的外层隔离，AAM 不直接访问此 socket。
+  固定系统 Python 和 Node 私有 fd 访问需要在目标 Node/Linux 环境核验。
+  当前不是安全部署脚本：代码及父目录需 root 管理不可替换，data 目录单独可写，
+  锁文件不能被非受信任方删除/替换，旧版本及其他写入路径必须停止。管理接口
+  bind 失败时正常 gateway 可继续运行但管理不可用；此启动策略需要评审。
+  同服务账号是受信任边界，并不防御已控制该账号的攻击者。
+
+### 专用协议（候选，不是已验收 API）
+
+AF_UNIX stream，UTF-8 单行 JSON（4 KiB 请求、256 KiB 响应），每连接一个请求；
+连接超时、并发数有上限。不接受命令、路径、URL、任意事件。普通列表返回
+`ok, revision, pending, authorized, source, runtime, observedAt, capabilities`，
+设备条目只有 `ref, deviceType, requestedAt, approvedAt, lastSeenAt`。
+同 UID CLI 专用 `{"action":"list","cli":true}` 另外含真实设备标识，只供本机 CLI
+匹配旧用户命令，绝不由 AAM 转发或返回网页。普通 `{"action":"list"}` 不含原始凭据。
+写协议为 `{"action":"approve|deny|revoke","ref":"64位hex","revision":"64位hex"}`。
+目标状态不存在或 revision 失效：`state_conflict`、未尝试；数据损坏/不可读：
+`state_unavailable`，不是空表。候选成功结构 `ok:true,outcome:success,persistence:confirmed,runtime:confirmed`
+仅在同步真实存储后验和运行态检查通过返回；异常保守为 `operation_failed,partial,unknown,unknown`，
+不能解释为未执行或自动重试。掉线/超时必须刷新真实状态。尚需进一步细分已知持久化
+成功但运行态未确认等结果，以及验证异步通知送达、异常后的防重放。
+
+AAM 原 HTTP endpoint、管理员认证/CSRF 及缓存防护保持不变。helper 新增可选
+`AAM_DEVICE_ADMIN_REVIEW_QUERY=1` 只读适配：检查 socket 类型、模式、owner 及对端 UID，
+只发送 list，严格校验字段，不回传隐私字段，强制 capabilities 写操作全 false。
+默认仍走 P2 原固定版本只读查询；补丁改变文件哈希，不能用 P2 查询脚本假装其
+兼容新版本。无真实 IPC 验收前不修改 AAM server.py 的写开放门禁，不新增生产 unit。
+
+### 实测与开放门禁
+
+| 测试 | 实际结果 |
+|---|---|
+| 固定源码树、补丁 apply/check/reverse check | 通过 |
+| 上游设备模块及 CLI 原单元测试 | 42/42 通过 |
+| 上游原 server integration（默认未启用管理通道） | 106/106 通过 |
+| AAM 原回归与新增 review query 脱敏/peer 拒绝测试（mock IPC） | 31/31 通过 |
+| 新增真实存储测试（实际文件、跨进程 flock、重复批准、pending 写失败） | 1/1 通过；确认旧 secretHash 不覆盖、pending 保存失败不授权、第二个 writer 无法取得锁、缺表查询失败 |
+| 新增真实 gateway + Unix Socket 管理测试 | 阻断：AF_UNIX bind/connect EPERM；真实 gateway 注册成功，但第一个管理查询未执行 |
+
+云端限制独立复现：Python AF_UNIX socket 在临时目录及工作目录 bind 均返回 EPERM。
+没有把 mock 当成真实接口验证。在线批准/拒绝通知、三种管理写操作、真实不同 UID、
+旧设备凭据失效、并发 CLI/管理通道、多设备审批、持久化与运行态故障、
+超时以及生产代码路径/systemd 约束仍需在非生产 Linux 环境复测。
+**三个写操作 approve、deny、revoke 的安全开放条件均不满足，AAM 全部禁用。**
+下一轮先补齐真实 Socket 测试（含两个非 root UID、旧凭据、推送落盘故障、
+并行多设备及 daemon 异常），评审 native 管理兼容性和可信代码安装方案；
+通过后再实现写结果映射/HTTP 开放门禁、真实 fnOS 管理身份和 CSRF 验收。
+不得部署候选补丁或生产重启，不合并 main。

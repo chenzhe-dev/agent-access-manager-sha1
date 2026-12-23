@@ -1,4 +1,4 @@
-"""Read-only Codex Mobile adapter; mutations deliberately disabled (see P2 design)."""
+"""Read-only Codex Mobile adapter; P2.1 live query transport is review-only."""
 import json
 import os
 from pathlib import Path
@@ -8,6 +8,7 @@ import secrets
 import socket
 import socketserver
 import struct
+import stat
 import subprocess
 import time
 
@@ -60,19 +61,8 @@ def query():
             return error('upstream_version_mismatch')
         if not isinstance(body, dict) or set(body) != {'revision', 'pending', 'authorized'} or not valid_hex(body['revision']):
             return error('state_unavailable')
-        seen = set()
-        for name in ('pending', 'authorized'):
-            records = body[name]
-            if not isinstance(records, list) or len(records) > 256:
-                return error('state_unavailable')
-            for record in records:
-                if (not isinstance(record, dict) or set(record) != {'ref', 'deviceType', 'requestedAt', 'approvedAt', 'lastSeenAt'}
-                        or not valid_hex(record['ref']) or record['ref'] in seen
-                        or record['deviceType'] not in ('unknown', 'android', 'ios', 'windows', 'mac', 'linux')
-                        or any(v is not None and (type(v) is not int or not 0 < v <= 9007199254740991)
-                               for v in (record['requestedAt'], record['approvedAt'], record['lastSeenAt']))):
-                    return error('state_unavailable')
-                seen.add(record['ref'])
+        if not valid_rows(body):
+            return error('state_unavailable')
         return {'ok': True, **body, 'source': 'persisted', 'runtime': 'unconfirmed',
                 'observedAt': int(time.time() * 1000), 'capabilities': CAPABILITIES}
     except subprocess.TimeoutExpired:
@@ -81,23 +71,76 @@ def query():
         return error('state_unavailable')
 
 
+def valid_rows(body):
+    seen = set()
+    for name in ('pending', 'authorized'):
+        records = body[name]
+        if not isinstance(records, list) or len(records) > 256:
+            return False
+        for record in records:
+            if (not isinstance(record, dict) or set(record) != {'ref', 'deviceType', 'requestedAt', 'approvedAt', 'lastSeenAt'}
+                    or not valid_hex(record['ref']) or record['ref'] in seen
+                    or record['deviceType'] not in ('unknown', 'android', 'ios', 'windows', 'mac', 'linux')
+                    or any(v is not None and (type(v) is not int or not 0 < v <= 9007199254740991)
+                           for v in (record['requestedAt'], record['approvedAt'], record['lastSeenAt']))):
+                return False
+            seen.add(record['ref'])
+    return True
+
+
+def query_live():
+    # Review-only transport. No write request is forwarded until live tests pass.
+    try:
+        path = DATA + '/device-admin.sock'
+        info = os.lstat(path)
+        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600:
+            return error('state_unavailable')
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(3)
+            conn.connect(path)
+            _, uid, _ = struct.unpack('3i', conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            if uid != os.getuid():
+                return error('state_unavailable')
+            conn.sendall(b'{"action":"list"}\n')
+            with conn.makefile('rb') as stream:
+                data = stream.readline(MAX_RESPONSE + 1)
+        if len(data) > MAX_RESPONSE or not data.endswith(b'\n'):
+            return error('state_unavailable')
+        body = decode(data)
+        if (not isinstance(body, dict) or set(body) != {'ok', 'revision', 'pending', 'authorized', 'source', 'runtime', 'observedAt', 'capabilities'}
+                or body['ok'] is not True or not valid_hex(body['revision']) or body['source'] != 'persisted'
+                or body['runtime'] != 'unconfirmed' or type(body['observedAt']) is not int
+                or body['capabilities'] != dict.fromkeys(('list', 'approve', 'deny', 'revoke'), True)
+                or not valid_rows(body)):
+            return error('state_unavailable')
+        return {**body, 'capabilities': CAPABILITIES}
+    except TimeoutError:
+        return error('timeout')
+    except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
+        return error('state_unavailable')
+
+
+def current_query():
+    return query_live() if os.environ.get('AAM_DEVICE_ADMIN_REVIEW_QUERY') == '1' else query()
+
+
 def dispatch(request):
     if not isinstance(request, dict):
         return error('invalid_request')
     action = request.get('action')
     if action == 'list' and set(request) == {'action'}:
-        return query()
+        return current_query()
     if (not isinstance(action, str) or action not in ACTIONS or set(request) != {'action', 'ref', 'revision'}
             or not valid_hex(request['ref']) or not valid_hex(request['revision'])):
         return error('invalid_request')
-    result = query()
+    result = current_query()
     if not result['ok']:
         return result
     targets = result['authorized' if action == 'revoke' else 'pending']
     if result['revision'] != request['revision'] or not any(row['ref'] == request['ref'] for row in targets):
         return error('state_conflict')
-    # No override flag: even immediately after this check another writer
-    # can replace either file. Do not invoke upstream mutation from IPC.
+    # Neither the P2 snapshot nor the candidate live transport is cleared
+    # for writes. Do not forward mutations until real IPC tests pass.
     return error('mutation_disabled', 'not_executed')
 
 

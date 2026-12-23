@@ -172,6 +172,32 @@ class DeviceHelperTests(unittest.TestCase):
                 self.assertEqual(HELPER.dispatch(req)['error'], 'invalid_request')
             query.assert_not_called()
 
+    def test_review_live_query_never_forwards_writes_and_hides_capabilities(self):
+        import stat
+        import struct
+        conn = Mock()
+        conn.__enter__ = Mock(return_value=conn)
+        conn.__exit__ = Mock(return_value=False)
+        conn.getsockopt.return_value = struct.pack('3i', 2, 1000, 1000)
+        body = {**listing(), 'capabilities': dict.fromkeys(('list', 'approve', 'deny', 'revoke'), True)}
+        with patch.dict('os.environ', {'AAM_DEVICE_ADMIN_REVIEW_QUERY': '1'}), \
+                patch.object(HELPER.os, 'getuid', return_value=1000), \
+                patch.object(HELPER.os, 'lstat', return_value=Mock(st_mode=stat.S_IFSOCK | 0o600, st_uid=1000)), \
+                patch.object(HELPER.socket, 'socket', return_value=conn):
+            for action in ('list', 'approve', 'deny', 'revoke'):
+                conn.makefile.return_value = io.BytesIO(json.dumps(body).encode() + b'\n')
+                req = {'action': action} if action == 'list' else {'action': action, 'ref': REF, 'revision': REV}
+                result = HELPER.dispatch(req)
+                if action == 'list':
+                    self.assertEqual(result['capabilities'], HELPER.CAPABILITIES)
+                else:
+                    self.assertIn(result['error'], ('mutation_disabled', 'state_conflict'))
+                conn.sendall.assert_called_with(b'{"action":"list"}\n')
+            conn.makefile.return_value = io.BytesIO(json.dumps({**body, 'pending': [{**RECORD, 'secretHash': 'test-only'}]}).encode() + b'\n')
+            self.assertEqual(HELPER.dispatch({'action': 'list'})['error'], 'state_unavailable')
+            conn.getsockopt.return_value = struct.pack('3i', 2, 2000, 2000)
+            self.assertEqual(HELPER.dispatch({'action': 'list'})['error'], 'state_unavailable')
+
     def test_unix_peer_uid_enforced_before_read(self):
         import struct
         obj = HELPER.Handler.__new__(HELPER.Handler)

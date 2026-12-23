@@ -1,0 +1,627 @@
+diff --git a/scripts/device.js b/scripts/device.js
+index 8622db9..ec0895a 100644
+--- a/scripts/device.js
++++ b/scripts/device.js
+@@ -1,5 +1,6 @@
+ // scripts/device.js —— CLI 工具：管理待确认和受信任的设备指纹。
+-import { getPendingDevices, approveDevice, denyDevice } from '../src/auth/devices.js';
++import { getPendingDevices } from '../src/auth/devices.js';
++import { requestDeviceAdmin } from '../src/auth/device-admin.js';
+ import { readFileSync, existsSync } from 'node:fs';
+ import { join, dirname } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+@@ -81,31 +82,23 @@ function listDevices() {
+   console.log('');
+ }
+ 
+-function handleApprove(id) {
+-  if (!id) {
+-    console.error('错误：请提供需要批准的设备 ID。可以用 list 命令查看。');
+-    process.exit(1);
+-  }
+-  const ok = approveDevice(id);
+-  if (ok) {
+-    console.log(`\n成功批准设备: ${id}\n设备已加入白名单！`);
+-  } else {
+-    console.error(`错误：批准设备失败。`);
+-    process.exit(1);
+-  }
+-}
+-
+-function handleDeny(id) {
+-  if (!id) {
+-    console.error('错误：请提供需要拒绝的设备 ID。可以用 list 命令查看。');
+-    process.exit(1);
+-  }
+-  const ok = denyDevice(id);
+-  if (ok) {
+-    console.log(`\n已拒绝并移除设备: ${id}`);
+-  } else {
+-    console.error(`错误：移除设备失败。`);
+-    process.exit(1);
++async function manage(id, command) {
++  try {
++    if (!id) throw Error('device id required');
++    const state = await requestDeviceAdmin(DATA_DIR, { action: 'list', cli: true });
++    if (!state.ok) throw Error(state.error);
++    const pending = state.pending.find(d => d.deviceToken === id);
++    const trusted = state.authorized.find(d => d.deviceToken === id);
++    const action = command === 'approve' ? 'approve' : pending ? 'deny' : 'revoke';
++    const target = action === 'revoke' ? trusted : pending;
++    if (!target) throw Error('device state conflict');
++    const result = await requestDeviceAdmin(DATA_DIR, { action, ref: target.ref, revision: state.revision });
++    if (!result.ok || result.persistence !== 'confirmed' || result.runtime !== 'confirmed')
++      throw Error(result.error || 'operation not confirmed; refresh state');
++    console.log('设备操作成功');
++  } catch (error) {
++    console.error('设备操作未确认:', error.message);
++    process.exitCode = 1;
+   }
+ }
+ 
+@@ -117,10 +110,10 @@ if (process.argv[1] && process.argv[1].endsWith('device.js')) {
+       listDevices();
+       break;
+     case 'approve':
+-      handleApprove(args[1]);
++      await manage(args[1], command);
+       break;
+     case 'deny':
+-      handleDeny(args[1]);
++      await manage(args[1], command);
+       break;
+     case 'help':
+     default:
+diff --git a/server.js b/server.js
+index d7293bd..003d80b 100644
+--- a/server.js
++++ b/server.js
+@@ -44,7 +44,9 @@ import {
+   issueDeviceSecret,
+   verifyDeviceSecret,
+   touchDevice,
++  managementSnapshot,
+ } from './src/auth/devices.js';
++import { createDeviceAdmin, lockDeviceWriter } from './src/auth/device-admin.js';
+ import {
+   isLocalAccess,
+   normalizeAddress,
+@@ -162,10 +164,11 @@ function persistPushSubs(subscriptions = pushSubscriptions) {
+ 
+ function removePushSubscriptionsForDevice(deviceToken) {
+   const remaining = pushSubscriptions.filter(subscription => subscription.deviceToken !== deviceToken);
+-  if (remaining.length === pushSubscriptions.length) return false;
++  const removed = remaining.length !== pushSubscriptions.length;
+   pushSubscriptions = remaining;
+-  if (!persistPushSubs()) console.error('[push] 无法持久化已撤销设备的订阅移除');
+-  return true;
++  const persisted = persistPushSubs();
++  if (!persisted) console.error('[push] 无法持久化已撤销设备的订阅移除');
++  return { removed, persisted };
+ }
+ 
+ async function pushNotify(notification) {
+@@ -952,7 +955,7 @@ function approveDeviceAccess(deviceToken, {
+   actorToken = null,
+ } = {}) {
+   if (typeof deviceToken !== 'string' || !deviceToken) return false;
+-  if (persistTrust && !approveDevice(deviceToken)) {
++  if (persistTrust && (isDeviceTrusted(deviceToken) || !getPendingDevices().some(d => d.deviceToken === deviceToken) || !approveDevice(deviceToken))) {
+     appendSecurityAudit({
+       event: 'device_access',
+       action: 'approve',
+@@ -1002,12 +1005,13 @@ function revokeDeviceAccess(deviceToken, {
+     socket.deviceApproved = false;
+   }
+   const revokedSessions = revokeAuthSessionsForDevice(deviceToken);
+-  const pushRemoved = removePushSubscriptionsForDevice(deviceToken);
++  const pushResult = removePushSubscriptionsForDevice(deviceToken);
++  const pushRemoved = pushResult.removed;
+   disconnectDeviceSockets(deviceToken, { preserveLocalSockets });
+   appendSecurityAudit({
+     event: 'device_access',
+     action: 'deny',
+-    outcome: trustPersisted ? 'success' : 'partial',
++    outcome: trustPersisted && pushResult.persisted ? 'success' : 'partial',
+     ...(trustPersisted ? {} : { reason: 'persist_failed' }),
+     source,
+     subjectRef: securityRef(deviceToken),
+@@ -1015,7 +1019,7 @@ function revokeDeviceAccess(deviceToken, {
+     revokedSessions,
+     pushRemoved,
+   });
+-  return trustPersisted;
++  return trustPersisted && pushResult.persisted;
+ }
+ 
+ function pendingDevicesPayload() {
+@@ -1120,7 +1124,7 @@ function stopTrustedDevicesWatcher() {
+ }
+ 
+ // TTY 回车一键审批
+-if (shouldStartServer && process.stdin.isTTY) {
++if (shouldStartServer && process.stdin.isTTY && process.env.CODEX_DEVICE_ADMIN !== '1') {
+   process.stdin.setEncoding('utf8');
+   process.stdin.on('data', data => {
+     const text = data.trim().toLowerCase();
+@@ -1204,7 +1208,7 @@ io.use(async (socket, next) => {
+         socket.deviceApproved = false;
+         const ip = clientIp(socket.handshake.address);
+         const ua = socket.handshake.headers['user-agent'] || 'Unknown';
+-        addPendingDevice(deviceToken, { ip, userAgent: ua });
++        if (!addPendingDevice(deviceToken, { ip, userAgent: ua })) return next(new Error('device_persist_failed'));
+         broadcastPendingDevices();
+ 
+         console.log('\n==================================================');
+@@ -1882,6 +1886,10 @@ io.on('connection', socket => {
+   // devices:list 只回 16 位引用，不把完整 token 发给浏览器。撤销因此也要按引用来，
+   // 否则界面上看得到、却撤不掉。引用由服务端解析回完整 token，客户端始终不需要知道它。
+   on(socket, 'devices:revoke', (payload = {}, ack) => {
++    if (process.env.CODEX_DEVICE_ADMIN === '1') {
++      ackError(ack, new Error('use_local_device_admin'));
++      return;
++    }
+     const deviceRef = typeof payload?.deviceRef === 'string' ? payload.deviceRef : '';
+     const matches = getTrustedDevices()
+       .map(record => record.deviceToken)
+@@ -3033,6 +3041,10 @@ io.on('connection', socket => {
+ 
+   // 已信任设备远程审批待批设备
+   on(socket, 'user:approveDevice', (payload, ack) => {
++    if (process.env.CODEX_DEVICE_ADMIN === '1') {
++      ackError(ack, new Error('use_local_device_admin'));
++      return;
++    }
+     const deviceId = payload?.deviceId;
+     if (typeof deviceId !== 'string' || !deviceId) {
+       ackError(ack, new Error('invalid_device_id'));
+@@ -3056,6 +3068,10 @@ io.on('connection', socket => {
+   });
+ 
+   on(socket, 'user:denyDevice', (payload, ack) => {
++    if (process.env.CODEX_DEVICE_ADMIN === '1') {
++      ackError(ack, new Error('use_local_device_admin'));
++      return;
++    }
+     const deviceId = payload?.deviceId;
+     if (typeof deviceId !== 'string' || !deviceId) {
+       ackError(ack, new Error('invalid_device_id'));
+@@ -3115,9 +3131,35 @@ function scheduleStatusRefresh() {
+ }
+ 
+ // ---- 启动 ----
++let releaseDeviceWriter = null;
++let deviceAdmin = null;
+ export function startServer() {
+   if (workDirs.length === 0) initializeWorkDirs();
+-  startTrustedDevicesWatcher();
++  if (releaseDeviceWriter) throw Error('device writer already started');
++  releaseDeviceWriter = lockDeviceWriter(DATA_DIR);
++  try {
++    startTrustedDevicesWatcher();
++    if (process.env.CODEX_DEVICE_ADMIN === '1') {
++      deviceAdmin = createDeviceAdmin(DATA_DIR, {
++        snapshot: managementSnapshot,
++        mutate(action, id) {
++          const ok = action === 'approve'
++            ? approveDeviceAccess(id, { persistTrust: true, source: 'local-admin' })
++            : revokeDeviceAccess(id, { removeTrust: true, source: 'local-admin' });
++          broadcastPendingDevices();
++          if (!ok) return false;
++          if (action === 'approve') return getSocketsByDeviceToken(id).every(s => s.deviceApproved === true);
++          return getSocketsByDeviceToken(id).length === 0 &&
++            ![...authSessions.values()].some(s => s.deviceToken === id) &&
++            !pushSubscriptions.some(s => s.deviceToken === id);
++        },
++      });
++    }
++  } catch (err) {
++    stopTrustedDevicesWatcher();
++    releaseDeviceWriter?.(); releaseDeviceWriter = null;
++    throw err;
++  }
+   httpServer.listen(PORT, HOST, () => {
+     const displayHost = HOST === '0.0.0.0' ? 'localhost' : HOST;
+     const address = httpServer.address();
+@@ -3162,6 +3204,7 @@ export function startServer() {
+ }
+ 
+ export function stopServer(callback) {
++  deviceAdmin?.close(); deviceAdmin = null;
+   stopTrustedDevicesWatcher();
+   clearInterval(statusRefreshTimer);
+   statusRefreshTimer = null;
+@@ -3185,11 +3228,12 @@ export function stopServer(callback) {
+   authSessions.clear();
+   appServerHost?.dispose();
+   appServerHost = null;
+-  if (!httpServer.listening) {
++  const done = () => {
++    releaseDeviceWriter?.(); releaseDeviceWriter = null;
+     callback?.();
+-    return;
+-  }
+-  httpServer.close(callback);
++  };
++  if (!httpServer.listening) { done(); return; }
++  httpServer.close(done);
+ }
+ 
+ if (shouldStartServer) startServer();
+diff --git a/src/auth/device-admin.js b/src/auth/device-admin.js
+new file mode 100644
+index 0000000..ca2f90b
+--- /dev/null
++++ b/src/auth/device-admin.js
+@@ -0,0 +1,162 @@
++// Local device administration, Linux only. Uses the existing live device store.
++// The service account is the trust boundary; do not share this socket with web clients.
++import net from 'node:net';
++import { spawnSync } from 'node:child_process';
++import { constants, openSync, closeSync, fstatSync, lstatSync, unlinkSync, chmodSync, realpathSync } from 'node:fs';
++import { join, resolve } from 'node:path';
++import { randomBytes, createHmac } from 'node:crypto';
++import { mkdirBounded } from '../files/file-security.js';
++
++const PYTHON = '/usr/bin/python3';
++const LIMIT = 4096;
++const MAX_REPLY = 256 * 1024;
++const HEX = /^[0-9a-f]{64}$/;
++const ACTIONS = ['approve', 'deny', 'revoke'];
++const CAPABILITIES = { list: true, approve: true, deny: true, revoke: true };
++const lockCode = 'import fcntl; fcntl.flock(3, fcntl.LOCK_EX | fcntl.LOCK_NB)';
++const peerCode = 'import socket,struct; s=socket.socket(fileno=3); print(struct.unpack("3i",s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[1])';
++
++function inheritedFd(code, fd) {
++  if (!Number.isInteger(fd) || fd < 0) throw Error('invalid descriptor');
++  // Python receives the same kernel open-file-description; flock remains held
++  // by Node until it closes the original descriptor. No shell or user arguments.
++  const result = spawnSync(PYTHON, ['-I', '-c', code], {
++    stdio: ['ignore', 'pipe', 'ignore', fd], env: {}, timeout: 1000, maxBuffer: 256,
++    encoding: 'utf8',
++  });
++  if (result.status !== 0 || result.error) throw Error('local descriptor check failed');
++  return result.stdout.trim();
++}
++
++export function lockDeviceWriter(dataDir) {
++  if (process.platform !== 'linux') return () => {};
++  mkdirBounded(dataDir);
++  const fd = openSync(join(dataDir, '.device-writer.lock'),
++    constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
++  try {
++    const st = fstatSync(fd);
++    if (!st.isFile() || st.uid !== process.getuid() || (st.mode & 0o077)) throw Error('invalid lock');
++    inheritedFd(lockCode, fd);
++    return () => closeSync(fd);
++  } catch (err) {
++    closeSync(fd);
++    throw err;
++  }
++}
++
++export const adminPath = dataDir => join(dataDir, 'device-admin.sock');
++const failure = (error, outcome = 'failed', persistence = 'not_attempted', runtime = 'not_attempted') =>
++  ({ ok: false, error, outcome, persistence, runtime });
++const stamp = n => Number.isSafeInteger(n) && n > 0 ? n : null;
++function deviceType(ua) {
++  if (typeof ua !== 'string') return 'unknown';
++  if (/Android/i.test(ua)) return 'android';
++  if (/iPhone|iPad/i.test(ua)) return 'ios';
++  if (/Windows/i.test(ua)) return 'windows';
++  if (/Macintosh/i.test(ua)) return 'mac';
++  if (/Linux/i.test(ua)) return 'linux';
++  return 'unknown';
++}
++export function createDeviceAdmin(dataDir, { snapshot, mutate }) {
++  // The parent is private to the non-root server user. Set permissions before
++  // accepting requests; an unexpected path or listener fails startup.
++  if (process.platform !== 'linux' || process.getuid() === 0) throw Error('local admin requires non-root Linux');
++  dataDir = resolve(dataDir);
++  const st = lstatSync(dataDir);
++  if (realpathSync(dataDir) !== dataDir || !st.isDirectory() ||
++      st.uid !== process.getuid() || (st.mode & 0o077)) throw Error('device admin requires private state directory');
++  const path = adminPath(dataDir);
++  try {
++    const old = lstatSync(path);
++    if (!old.isSocket() || old.uid !== process.getuid()) throw Error('unexpected socket path');
++    // Caller holds exclusive data-dir writer lock.
++    unlinkSync(path);
++  } catch (e) { if (e.code !== 'ENOENT') throw e; }
++  const key = randomBytes(32);
++  const mac = (domain, value) => createHmac('sha256', key).update(domain).update('\0').update(value).digest('hex');
++  const ref = id => mac('device', id);
++  const view = (row, pending, cli) => ({
++    ref: ref(row.deviceToken), deviceType: deviceType(row.userAgent),
++    requestedAt: pending ? stamp(row.ts) : null, approvedAt: pending ? null : stamp(row.approvedAt),
++    lastSeenAt: pending ? null : stamp(row.lastSeenAt) ?? stamp(row.approvedAt),
++    ...(cli ? { deviceToken: row.deviceToken } : {}),
++  });
++  function dispatch(request) {
++    if (!request || typeof request !== 'object' || Array.isArray(request)) return failure('invalid_request');
++    const { action } = request;
++    const list = action === 'list' && (Object.keys(request).length === 1 ||
++      (Object.keys(request).length === 2 && request.cli === true));
++    if (!list && !(ACTIONS.includes(action) && Object.keys(request).length === 3 &&
++      typeof request.ref === 'string' && HEX.test(request.ref) &&
++      typeof request.revision === 'string' && HEX.test(request.revision))) return failure('invalid_request');
++    let state;
++    try { state = snapshot(); } catch { return failure('state_unavailable'); }
++    if (state.pending.length > 256 || state.trusted.length > 256) return failure('state_unavailable');
++    const revision = mac('snapshot', JSON.stringify(state));
++    if (list) return { ok: true, revision, pending: state.pending.map(row => view(row, true, request.cli)),
++      authorized: state.trusted.map(row => view(row, false, request.cli)),
++      source: 'persisted', runtime: 'unconfirmed', observedAt: Date.now(), capabilities: CAPABILITIES };
++    const targets = action === 'revoke' ? state.trusted : state.pending;
++    const matches = targets.filter(row => ref(row.deviceToken) === request.ref);
++    if (revision !== request.revision || matches.length !== 1) return failure('state_conflict');
++    // Synchronous, no await between snapshot validation and mutation in the one writer.
++    try {
++      const result = mutate(action, matches[0].deviceToken);
++      if (!result) return failure('operation_failed', 'partial', 'unknown', 'unknown');
++      const after = snapshot();
++      const id = matches[0].deviceToken;
++      if (after.pending.some(r => r.deviceToken === id) ||
++          after.trusted.some(r => r.deviceToken === id) !== (action === 'approve')) {
++        return failure('operation_failed', 'partial', 'unknown', 'unknown');
++      }
++      return { ok: true, outcome: 'success', persistence: 'confirmed', runtime: 'confirmed' };
++    } catch { return failure('operation_failed', 'partial', 'unknown', 'unknown'); }
++  }
++  const connections = new Set();
++  const server = net.createServer(socket => {
++    if (connections.size >= 16) { socket.destroy(); return; }
++    connections.add(socket);
++    socket.on('error', () => socket.destroy());
++    const timer = setTimeout(() => socket.destroy(), 2000);
++    timer.unref();
++    socket.on('close', () => { clearTimeout(timer); connections.delete(socket); });
++    try {
++      if (inheritedFd(peerCode, socket._handle?.fd) !== String(process.getuid())) { socket.destroy(); return; }
++    } catch { socket.destroy(); return; }
++    let body = Buffer.alloc(0), handled = false;
++    socket.on('data', chunk => {
++      if (handled) return;
++      if (body.length + chunk.length > LIMIT) { socket.destroy(); return; }
++      body = Buffer.concat([body, chunk]);
++      if (!body.includes(10)) return;
++      handled = true;
++      let reply;
++      try {
++        if (body.indexOf(10) !== body.length - 1) throw Error('invalid frame');
++        reply = dispatch(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)));
++      } catch { reply = failure('invalid_request'); }
++      const encoded = JSON.stringify(reply) + '\n';
++      socket.end(Buffer.byteLength(encoded) <= MAX_REPLY ? encoded : JSON.stringify(failure('state_unavailable')) + '\n');
++    });
++  });
++  server.on('error', error => { console.error('[device-admin] listener failed:', error.code); server.close(); });
++  const previous = process.umask(0o177);
++  try { server.listen(path, () => chmodSync(path, 0o600)); }
++  finally { process.umask(previous); }
++  return { close() { for (const socket of connections) socket.destroy(); server.close(); } };
++}
++
++export function requestDeviceAdmin(dataDir, request) {
++  return new Promise((resolveReply, reject) => {
++    const socket = net.createConnection(adminPath(dataDir));
++    let body = Buffer.alloc(0);
++    const timer = setTimeout(() => { socket.destroy(); reject(Error('device admin timeout; refresh state')); }, 5000);
++    socket.on('connect', () => socket.write(JSON.stringify(request) + '\n'));
++    socket.on('data', chunk => {
++      if (body.length + chunk.length > MAX_REPLY) { socket.destroy(); reject(Error('response too large')); return; }
++      body = Buffer.concat([body, chunk]);
++    });
++    socket.on('error', reject);
++    socket.on('close', () => { clearTimeout(timer); try { resolveReply(JSON.parse(body.toString('utf8'))); } catch { reject(Error('device admin unavailable')); } });
++  });
++}
+diff --git a/src/auth/devices.js b/src/auth/devices.js
+index a351bea..2aa3464 100644
+--- a/src/auth/devices.js
++++ b/src/auth/devices.js
+@@ -22,6 +22,8 @@ let lastPendingSignature = null;
+ // 把内存清空；不挡住的话，一次瞬时读失败（fd 耗尽、权限被改、EIO——磁盘上的字节完全没问题）
+ // 之后的任何一次批准/撤销，都会把一份残缺的表原子覆盖回文件，老设备永久失联。
+ let trustedLoadFailed = false;
++let pendingLoadFailed = false;
++let generation = 0;
+ 
+ function cacheSignature(file, stat) {
+   return `${resolve(file)}\0${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}`;
+@@ -40,6 +42,7 @@ export function loadTrustedDevices({ force = false } = {}) {
+     const signature = cacheSignature(file, statSync(file));
+     if (!force && signature === lastTrustedSignature) return;
+     const data = JSON.parse(readFileSync(file, 'utf8'));
++    if (!Array.isArray(data)) throw Error('invalid trusted table');
+     trustedDevices = new Map();
+     if (Array.isArray(data)) {
+       for (const entry of data) {
+@@ -52,7 +55,7 @@ export function loadTrustedDevices({ force = false } = {}) {
+       }
+     }
+     lastTrustedSignature = signature;
+-    trustedLoadFailed = false;
++    trustedLoadFailed = trustedDevices.size !== data.length;
+   } catch (err) {
+     console.error('[devices] 读取 trusted-devices.json 失败:', err.message);
+     // ⚠ 方向：读不出信任表就谁也不信（fail-closed）。门后面是能改本机文件系统的 agent，
+@@ -79,6 +82,7 @@ export function saveTrustedDevices() {
+   try {
+     mkdirBounded(dirname(file));
+     writeOwnerOnlyFile(file, JSON.stringify([...trustedDevices.values()], null, 2));
++    generation++;
+     return true;
+   } catch (err) {
+     console.error('[devices] 保存 trusted-devices.json 失败:', err.message);
+@@ -92,27 +96,30 @@ export function loadPendingDevices({ force = false } = {}) {
+     if (!existsSync(file)) {
+       pendingDevices = [];
+       lastPendingSignature = null;
++      pendingLoadFailed = false;
+       return;
+     }
+     const signature = cacheSignature(file, statSync(file));
+     if (!force && signature === lastPendingSignature) return;
+     const data = JSON.parse(readFileSync(file, 'utf8'));
+-    if (Array.isArray(data)) {
+-      pendingDevices = data.filter(d => d && typeof d.deviceToken === 'string');
+-    } else {
+-      pendingDevices = [];
+-    }
++    if (!Array.isArray(data)) throw Error('invalid pending table');
++    pendingDevices = data.filter(d => d && typeof d.deviceToken === 'string');
+     lastPendingSignature = signature;
++    pendingLoadFailed = pendingDevices.length !== data.length;
+   } catch (err) {
+     pendingDevices = [];
++    lastPendingSignature = null;
++    pendingLoadFailed = true;
+   }
+ }
+ 
+ export function savePendingDevices() {
++  if (pendingLoadFailed) return false;
+   const file = pendingDevicesFile();
+   try {
+     mkdirBounded(dirname(file));
+     writeOwnerOnlyFile(file, JSON.stringify(pendingDevices, null, 2));
++    generation++;
+     return true;
+   } catch (err) {
+     console.error('[devices] 保存 pending-devices.json 失败:', err.message);
+@@ -143,10 +150,11 @@ function hashSecret(secret) {
+ export function issueDeviceSecret(deviceToken) {
+   loadTrustedDevices({ force: true });
+   const record = trustedDevices.get(deviceToken);
+-  if (!record) return null;
++  if (!record || trustedLoadFailed) return null;
++  const oldHash = record.secretHash;
+   const secret = randomBytes(32).toString('base64url');
+   record.secretHash = hashSecret(secret);
+-  if (!saveTrustedDevices()) return null;
++  if (!saveTrustedDevices()) { record.secretHash = oldHash; return null; }
+   return secret;
+ }
+ 
+@@ -171,7 +179,7 @@ export function touchDevice(deviceToken, { now = Date.now(), persist = true } =
+   const record = trustedDevices.get(deviceToken);
+   if (!record) return false;
+   record.lastSeenAt = now;
+-  if (persist) saveTrustedDevices();
++  if (persist && !saveTrustedDevices()) { loadTrustedDevices({ force: true }); return false; }
+   return true;
+ }
+ 
+@@ -188,21 +196,29 @@ export function getTrustedDeviceTokens() {
+ 
+ export function addPendingDevice(deviceToken, info) {
+   if (!deviceToken || typeof deviceToken !== 'string') return;
+-  loadPendingDevices();
++  loadPendingDevices({ force: true });
++  if (pendingLoadFailed || isDeviceTrusted(deviceToken)) return false;
++  const previous = pendingDevices;
+   pendingDevices = pendingDevices.filter(d => d.deviceToken !== deviceToken);
+   pendingDevices.push({
+     deviceToken,
+     ...info,
+-    ts: Date.now()
++    ts: Date.now(),
++    requestGeneration: randomBytes(16).toString('hex')
+   });
+-  savePendingDevices();
++  if (!savePendingDevices()) { pendingDevices = previous; return false; }
++  return true;
+ }
+ 
+ export function removePendingDevice(deviceToken) {
+-  if (!deviceToken) return;
+-  loadPendingDevices();
++  if (!deviceToken) return false;
++  loadPendingDevices({ force: true });
++  if (pendingLoadFailed) return false;
++  const previous = pendingDevices;
+   pendingDevices = pendingDevices.filter(d => d.deviceToken !== deviceToken);
+-  savePendingDevices();
++  if (pendingDevices.length === previous.length) return true;
++  if (!savePendingDevices()) { pendingDevices = previous; return false; }
++  return true;
+ }
+ 
+ export function getPendingDevices() {
+@@ -215,47 +231,51 @@ export function getLatestPendingDevice() {
+   return list.length > 0 ? list[0].deviceToken : null;
+ }
+ 
++// Strict snapshot for the local management channel. No synthetic empty table on read failure.
++export function managementSnapshot() {
++  if (!existsSync(trustedDevicesFile()) || !existsSync(pendingDevicesFile())) throw Error('state_unavailable');
++  loadTrustedDevices({ force: true });
++  loadPendingDevices({ force: true });
++  if (trustedLoadFailed || pendingLoadFailed) throw Error('state_unavailable');
++  if (pendingDevices.some(d => trustedDevices.has(d.deviceToken))) throw Error('state_unavailable');
++  if (new Set(pendingDevices.map(d => d.deviceToken)).size !== pendingDevices.length) throw Error('state_unavailable');
++  return { generation, pending: [...pendingDevices], trusted: [...trustedDevices.values()] };
++}
++
+ export function approveDevice(deviceToken) {
+   if (!deviceToken || typeof deviceToken !== 'string') return false;
+   loadTrustedDevices({ force: true });
+-  const previousTrustedDevices = new Map(trustedDevices);
+-  // pending 阶段记下的 IP / UA 在这里落进设备表，而不是被丢掉——设备列表要靠它们回答
+-  // 「这台是什么设备、什么时候接进来的」。
+-  loadPendingDevices();
++  loadPendingDevices({ force: true });
++  if (trustedLoadFailed || pendingLoadFailed || trustedDevices.has(deviceToken)) return false;
++  const previousPending = pendingDevices;
+   const pending = pendingDevices.find(d => d.deviceToken === deviceToken);
++  // First persist removal of the request. A failed pending write must never grant trust.
++  if (pending && !removePendingDevice(deviceToken)) return false;
+   const now = Date.now();
+   trustedDevices.set(deviceToken, normalizeDeviceRecord({
+-    deviceToken,
+-    ip: pending?.ip ?? null,
+-    userAgent: pending?.userAgent ?? null,
+-    approvedAt: now,
+-    lastSeenAt: now,
++    deviceToken, ip: pending?.ip ?? null, userAgent: pending?.userAgent ?? null,
++    approvedAt: now, lastSeenAt: now,
+   }));
+   if (!saveTrustedDevices()) {
+-    trustedDevices = previousTrustedDevices;
++    trustedDevices.delete(deviceToken);
++    // Best effort recovery; caller reports failure/partial, never success.
++    if (pending) { pendingDevices = previousPending; savePendingDevices(); }
+     return false;
+   }
+-
+-  loadPendingDevices();
+-  pendingDevices = pendingDevices.filter(d => d.deviceToken !== deviceToken);
+-  savePendingDevices();
+   return true;
+ }
+ 
+ export function denyDevice(deviceToken) {
+   if (!deviceToken || typeof deviceToken !== 'string') return false;
+   loadTrustedDevices({ force: true });
+-  const previousTrustedDevices = new Map(trustedDevices);
+-  trustedDevices.delete(deviceToken);
+-  if (!saveTrustedDevices()) {
+-    trustedDevices = previousTrustedDevices;
+-    return false;
++  loadPendingDevices({ force: true });
++  if (trustedLoadFailed || pendingLoadFailed) return false;
++  if (trustedDevices.has(deviceToken)) {
++    const previous = trustedDevices.get(deviceToken);
++    trustedDevices.delete(deviceToken);
++    if (!saveTrustedDevices()) { trustedDevices.set(deviceToken, previous); return false; }
+   }
+-
+-  loadPendingDevices();
+-  pendingDevices = pendingDevices.filter(d => d.deviceToken !== deviceToken);
+-  savePendingDevices();
+-  return true;
++  return removePendingDevice(deviceToken);
+ }
+ 
+ loadTrustedDevices({ force: true });
