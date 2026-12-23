@@ -20,7 +20,8 @@ if node:
         subprocess.run([node, '--check', '-'], input=script, text=True,
                        encoding='utf-8', check=True)
     print('Embedded JavaScript syntax: passed')
-    for script in ('adapters/fnos/device/device-query.mjs', 'tests/upstream-device-cli.mjs'):
+    for script in ('adapters/fnos/device/device-query.mjs', 'tests/upstream-device-cli.mjs',
+                   'tests/upstream-device-admin.mjs', 'tests/upstream-device-recovery.mjs'):
         subprocess.run([node, '--check', str(ROOT / script)], check=True)
     print('Device approval JavaScript syntax: passed')
 else:

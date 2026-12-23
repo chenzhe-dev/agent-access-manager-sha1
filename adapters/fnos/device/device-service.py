@@ -1,4 +1,5 @@
-"""Read-only Codex Mobile adapter; P2.1 live query transport is review-only."""
+"""Codex Mobile service adapter: pinned legacy queries and opt-in patched IPC."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -64,7 +65,7 @@ def query():
         if not valid_rows(body):
             return error('state_unavailable')
         return {'ok': True, **body, 'source': 'persisted', 'runtime': 'unconfirmed',
-                'observedAt': int(time.time() * 1000), 'capabilities': CAPABILITIES}
+                'observedAt': int(time.time() * 1000), 'capabilities': CAPABILITIES, 'mode': 'legacy'}
     except subprocess.TimeoutExpired:
         return error('timeout')
     except (OSError, subprocess.SubprocessError, ValueError, TypeError, UnicodeError, RecursionError):
@@ -88,12 +89,55 @@ def valid_rows(body):
     return True
 
 
-def query_live():
-    # Review-only transport. No write request is forwarded until live tests pass.
+PATCHED_FILES = {
+    'server.js': 'a36795a887a768c99feb1e8113f484f9bb353fae18695d0d5a13277529579f5f',
+    'src/auth/devices.js': 'cf036e4ac9f050c1a177da3742824d8dc59f0628a26ca7385490b309fde55353',
+    'src/auth/device-admin.js': '27356a2eb3bd568d0aab19f5695dc2378807c35c4b8a1d021646e7a3c3a5393b',
+    'src/ops/push-sender.js': '4d55cfcedc5e34161e92033b4a2f830fbcba26b707bfc2888c80f9325b9532a8',
+    'scripts/device.js': '70f541a6da3d4be3316ce4d887e86fb8e0fd14050bb4725dbfe56e721f313170',
+    'public/js/app.js': '9810d7ae27b82c9266989c1d41f6a65e747f3bf5e4730a37769a8b9b9b673c40',
+    'src/files/file-security.js': '10230e5efd2c036f425a1ea3bed31279500b9be0b56b74db4c198067a5696e8e',
+    'src/shared/data-dir.js': 'cf1571b7b3ed846f0afe238e219fd76e9d98a9de597c7726dea26c59f45c1d7f',
+    'package-lock.json': 'b8f58c3818af28b7518b070f175b155e9ccc620a64e1654a6095a397376df736',
+}
+
+PROTOCOL = 'aam-device-admin/2'
+LIVE_CAPABILITIES = dict.fromkeys(('list', 'approve', 'deny', 'revoke'), True)
+
+
+def patched_mode():
+    return os.environ.get('AAM_DEVICE_ADMIN_MODE') == 'patched' or os.environ.get('AAM_DEVICE_ADMIN_REVIEW_QUERY') == '1'
+
+
+def write_gate():
+    # Isolated acceptance only. Production opening requires a separate reviewed deployment.
+    return os.environ.get('AAM_DEVICE_ADMIN_MODE') == 'patched' and os.environ.get('AAM_DEVICE_ADMIN_TEST_WRITES') == '1'
+
+
+def verify_patched():
+    try:
+        return all(hashlib.sha256((Path(ROOT) / name).read_bytes()).hexdigest() == digest
+                   for name, digest in PATCHED_FILES.items())
+    except OSError:
+        return False
+
+
+def uncertain(code):
+    return {'ok': False, 'error': code, 'outcome': 'unknown', 'persistence': 'unknown',
+            'runtime': 'unknown', 'push': 'unknown'}
+
+
+def live_request(request):
+    mutation = request['action'] != 'list'
+    sent = False
+    if not verify_patched():
+        return error('upstream_version_mismatch')
     try:
         path = DATA + '/device-admin.sock'
+        parent = os.lstat(DATA)
         info = os.lstat(path)
-        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600:
+        if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.getuid() or stat.S_IMODE(parent.st_mode) != 0o700
+                or not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600):
             return error('state_unavailable')
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
             conn.settimeout(3)
@@ -101,27 +145,55 @@ def query_live():
             _, uid, _ = struct.unpack('3i', conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
             if uid != os.getuid():
                 return error('state_unavailable')
-            conn.sendall(b'{"action":"list"}\n')
+            sent = True
+            conn.sendall(json.dumps(request, separators=(',', ':')).encode() + b'\n')
             with conn.makefile('rb') as stream:
                 data = stream.readline(MAX_RESPONSE + 1)
         if len(data) > MAX_RESPONSE or not data.endswith(b'\n'):
-            return error('state_unavailable')
+            raise ValueError('invalid response')
         body = decode(data)
-        if (not isinstance(body, dict) or set(body) != {'ok', 'revision', 'pending', 'authorized', 'source', 'runtime', 'observedAt', 'capabilities'}
-                or body['ok'] is not True or not valid_hex(body['revision']) or body['source'] != 'persisted'
-                or body['runtime'] != 'unconfirmed' or type(body['observedAt']) is not int
-                or body['capabilities'] != dict.fromkeys(('list', 'approve', 'deny', 'revoke'), True)
-                or not valid_rows(body)):
-            return error('state_unavailable')
-        return {**body, 'capabilities': CAPABILITIES}
+        if not isinstance(body, dict) or type(body.get('ok')) is not bool:
+            raise ValueError('invalid response')
+        if not body['ok']:
+            if (set(body) == {'ok', 'error', 'outcome', 'persistence', 'runtime', 'push'}
+                    and body['error'] in ('invalid_request', 'state_conflict', 'state_unavailable')
+                    and (body['outcome'], body['persistence'], body['runtime'], body['push']) ==
+                        ('failed', 'not_attempted', 'not_attempted', 'not_attempted')):
+                return body
+            if (mutation and set(body) == {'ok', 'error', 'outcome', 'persistence', 'runtime', 'push'}
+                    and body['error'] == 'operation_failed' and body['outcome'] == 'partial'
+                    and body['persistence'] in ('confirmed', 'unknown')
+                    and body['runtime'] in ('confirmed', 'unconfirmed', 'unknown')
+                    and body['push'] in ('confirmed', 'pending', 'not_applicable', 'unknown')):
+                return body
+            raise ValueError('invalid error')
+        if mutation:
+            if (set(body) == {'ok', 'outcome', 'persistence', 'runtime', 'push'}
+                    and (body['outcome'], body['persistence'], body['runtime']) == ('success', 'confirmed', 'confirmed')
+                    and body['push'] == ('not_applicable' if request['action'] == 'approve' else 'confirmed')):
+                return body
+            raise ValueError('invalid result')
+        if (set(body) != {'ok', 'revision', 'pending', 'authorized', 'source', 'runtime', 'observedAt', 'capabilities', 'protocol', 'push'}
+                or body['protocol'] != PROTOCOL or not valid_hex(body['revision'])
+                or body['source'] != 'persisted' or body['runtime'] != 'unconfirmed'
+                or type(body['observedAt']) is not int or body['capabilities'] != LIVE_CAPABILITIES
+                or any(type(v) is not bool for v in body['capabilities'].values())
+                or body['push'] not in ('confirmed', 'pending') or not valid_rows(body)):
+            raise ValueError('invalid listing')
+        return {**{k: v for k, v in body.items() if k != 'protocol'}, 'mode': 'live',
+                'capabilities': LIVE_CAPABILITIES if write_gate() else CAPABILITIES}
     except TimeoutError:
-        return error('timeout')
+        return uncertain('timeout') if mutation and sent else error('timeout')
     except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
-        return error('state_unavailable')
+        return uncertain('state_unavailable') if mutation and sent else error('state_unavailable')
+
+
+def query_live():
+    return live_request({'action': 'list'})
 
 
 def current_query():
-    return query_live() if os.environ.get('AAM_DEVICE_ADMIN_REVIEW_QUERY') == '1' else query()
+    return query_live() if patched_mode() else query()
 
 
 def dispatch(request):
@@ -139,9 +211,10 @@ def dispatch(request):
     targets = result['authorized' if action == 'revoke' else 'pending']
     if result['revision'] != request['revision'] or not any(row['ref'] == request['ref'] for row in targets):
         return error('state_conflict')
-    # Neither the P2 snapshot nor the candidate live transport is cleared
-    # for writes. Do not forward mutations until real IPC tests pass.
-    return error('mutation_disabled', 'not_executed')
+    if not patched_mode() or not write_gate() or result['capabilities'].get(action) is not True:
+        return error('mutation_disabled', 'not_executed')
+    # Upstream repeats the revision/state check in the only writer. Never retry.
+    return live_request(request)
 
 
 class Handler(socketserver.StreamRequestHandler):

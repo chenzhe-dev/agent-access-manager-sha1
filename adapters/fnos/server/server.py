@@ -44,52 +44,83 @@ def device_hex(value):
 
 
 def device_request(request):
+    mutation = request['action'] != 'list'
+    sent = False
+    if mutation and os.environ.get('AAM_DEVICE_ADMIN_TEST_WRITES') != '1':
+        return device_error('mutation_disabled', 'not_executed')
+    def unavailable(code='helper_unavailable'):
+        if mutation and sent:
+            return {'ok': False, 'error': code, 'outcome': 'unknown', 'persistence': 'unknown',
+                    'runtime': 'unknown', 'push': 'unknown'}
+        return device_error(code)
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
             conn.settimeout(5)
             conn.connect(DEVICE_SOCKET)
+            sent = True
             conn.sendall(json.dumps(request, separators=(',', ':')).encode() + b'\n')
             with conn.makefile('rb') as stream:
                 data = stream.readline(DEVICE_MAX_RESPONSE + 1)
         if len(data) > DEVICE_MAX_RESPONSE or not data.endswith(b'\n'):
-            return device_error('helper_unavailable')
+            return unavailable()
         result = device_decode(data)
         if not isinstance(result, dict) or type(result.get('ok')) is not bool:
-            return device_error('helper_unavailable')
+            return unavailable()
         if not result['ok']:
             code = result.get('error')
-            if code not in ('invalid_request', 'state_conflict', 'mutation_disabled',
-                            'state_unavailable', 'upstream_version_mismatch', 'timeout'):
-                return device_error('helper_unavailable')
-            return device_error(code, 'not_executed' if code == 'mutation_disabled' else 'failed')
-        if request['action'] != 'list':
-            # No modification is enabled in P2, even if a mismatched helper says otherwise.
-            return device_error('helper_unavailable')
-        expected = {'ok', 'revision', 'pending', 'authorized', 'source', 'runtime',
-                    'observedAt', 'capabilities'}
-        if (set(result) != expected or not device_hex(result['revision'])
+            if code not in ('invalid_request', 'state_conflict', 'mutation_disabled', 'state_unavailable',
+                            'upstream_version_mismatch', 'timeout', 'operation_failed', 'helper_unavailable'):
+                return unavailable()
+            if (set(result) == {'ok', 'error', 'outcome', 'persistence', 'runtime', 'push'}
+                    and mutation and result['outcome'] in ('partial', 'unknown')
+                    and result['persistence'] in ('confirmed', 'unknown')
+                    and result['runtime'] in ('confirmed', 'unconfirmed', 'unknown')
+                    and result['push'] in ('confirmed', 'pending', 'not_applicable', 'unknown')):
+                return result
+            if (set(result) in ({'ok', 'error', 'outcome', 'persistence', 'runtime'}, {'ok', 'error', 'outcome', 'persistence', 'runtime', 'push'})
+                    and result['outcome'] in ('failed', 'not_executed') and result['persistence'] == result['runtime'] == 'not_attempted'
+                    and result.get('push', 'not_attempted') == 'not_attempted'):
+                return result
+            return unavailable()
+        if mutation:
+            if (set(result) == {'ok', 'outcome', 'persistence', 'runtime', 'push'}
+                    and (result['outcome'], result['persistence'], result['runtime']) == ('success', 'confirmed', 'confirmed')
+                    and result['push'] == ('not_applicable' if request['action'] == 'approve' else 'confirmed')):
+                return result
+            return unavailable()
+        expected = {'ok', 'revision', 'pending', 'authorized', 'source', 'runtime', 'observedAt', 'capabilities'}
+        live = set(result) == expected | {'mode', 'push'} and result.get('mode') == 'live'
+        caps = result.get('capabilities')
+        readonly = {'list': True, 'approve': False, 'deny': False, 'revoke': False}
+        writable = dict.fromkeys(readonly, True)
+        if (set(result) not in (expected, expected | {'mode'}, expected | {'mode', 'push'}) or not device_hex(result['revision'])
                 or result['source'] != 'persisted' or result['runtime'] != 'unconfirmed'
-                or result['capabilities'] != {'list': True, 'approve': False, 'deny': False, 'revoke': False}
+                or caps not in (readonly, writable) or any(type(v) is not bool for v in caps.values())
+                or (caps == writable and not live)
+                or ('mode' in result and not live and (result['mode'] != 'legacy' or 'push' in result))
+                or (live and result['push'] not in ('confirmed', 'pending'))
                 or type(result['observedAt']) is not int):
-            return device_error('helper_unavailable')
+            return unavailable()
+        if os.environ.get('AAM_DEVICE_ADMIN_TEST_WRITES') != '1':
+            result['capabilities'] = readonly
         seen = set()
         for state in ('pending', 'authorized'):
             rows = result[state]
             if not isinstance(rows, list) or len(rows) > 256:
-                return device_error('helper_unavailable')
+                return unavailable()
             for row in rows:
                 if (not isinstance(row, dict) or set(row) != {'ref', 'deviceType', 'requestedAt', 'approvedAt', 'lastSeenAt'}
                         or not device_hex(row['ref']) or row['ref'] in seen
                         or row['deviceType'] not in ('unknown', 'android', 'ios', 'windows', 'mac', 'linux')
                         or any(row[k] is not None and (type(row[k]) is not int or not 0 < row[k] <= 9007199254740991)
                                for k in ('requestedAt', 'approvedAt', 'lastSeenAt'))):
-                    return device_error('helper_unavailable')
+                    return unavailable()
                 seen.add(row['ref'])
         return result
     except TimeoutError:
-        return device_error('timeout')
+        return unavailable('timeout')
     except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
-        return device_error('helper_unavailable')
+        return unavailable()
 
 
 def device_path(path):
@@ -146,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
         elif device_path(self.path) in (DEVICE_BASE + '/devices', DEVICE_BASE + '/capabilities'):
             result = device_request({'action': 'list'})
             if result['ok'] and device_path(self.path).endswith('/capabilities'):
-                result = {'ok': True, 'capabilities': result['capabilities'], 'runtime': 'unconfirmed'}
+                result = {'ok': True, 'capabilities': result['capabilities'], 'runtime': 'unconfirmed', **{k: result[k] for k in ('mode', 'push') if k in result}}
             self.device_respond(result)
         elif self.path in (BASE, BASE + '/', '/'):
             self.respond(200, HTML, 'text/html; charset=utf-8')

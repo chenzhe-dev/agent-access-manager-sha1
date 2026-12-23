@@ -15,7 +15,7 @@ const root = realpathSync(process.env.AAM_TEST_UPSTREAM_ROOT || '/nonexistent');
 assert.ok(!root.startsWith('/home/nas-codex') && !root.startsWith('/vol1/'));
 for (const name of ['.env', 'codex.config.json', 'data']) assert.ok(!existsSync(join(root, name)), 'use clean checkout without runtime data');
 const { io } = createRequire(join(root, 'package.json'))('socket.io-client');
-const bridge = join(dirname(fileURLToPath(import.meta.url)), '../adapters/fnos/device/device-query.mjs');
+const helper = join(dirname(fileURLToPath(import.meta.url)), '../adapters/fnos/device/device-service.py');
 const a = 'device-test-aaaaaaaaaaaaaaaa', b = 'device-test-bbbbbbbbbbbbbbbb';
 const fixture = () => {
   const dir = mkdtempSync(join(tmpdir(), 'aam-p2-'));
@@ -114,13 +114,26 @@ test('patched real gateway: management and CLI state, live approval, deny, revok
     const list = () => request({action:'list'});
     const op = (action, state, row) => ({action, revision:state.revision, ref:row.ref});
     const cli = (...args) => new Promise(resolve => execFile(process.execPath, [join(root,'scripts/device.js'), ...args], {env:f.env, cwd:root, timeout:6000}, (err, stdout, stderr)=>resolve({err,stdout,stderr})));
+    // Actual service adapter, imported in an isolated child as the same user.
+    // Systemd/outer UID and HTTP transport are separate acceptance checks.
+    const callHelper = (body, enabled = true) => new Promise((resolve,reject) => {
+      const code = 'import importlib.util,json,os,sys; spec=importlib.util.spec_from_file_location("device_service",sys.argv[1]); m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.ROOT=sys.argv[2];m.DATA=sys.argv[3];print(json.dumps(m.dispatch(json.loads(sys.argv[4]))))';
+      execFile('/usr/bin/python3',['-I','-c',code,helper,root,f.data,JSON.stringify(body)],{
+        env:{PATH:process.env.PATH,AAM_DEVICE_ADMIN_MODE:'patched',AAM_DEVICE_ADMIN_TEST_WRITES:enabled?'1':'0'},timeout:10000,
+      },(err,stdout)=>{if(err)reject(err);else try{resolve(JSON.parse(stdout));}catch(e){reject(e);}});
+    });
     const first = await connect(a);
     let state = await list();
     assert.equal(state.ok,true,JSON.stringify(state));
     assert.equal(state.pending.length,1);
     assert.ok(!JSON.stringify(state).includes(a));
     let approve = op('approve',state,state.pending[0]);
-    assert.equal((await request(approve)).ok,true);
+    const hidden=await callHelper({action:'list'},false);
+    assert.equal(hidden.capabilities.approve,false);
+    assert.equal((await callHelper(approve,false)).error,'mutation_disabled');
+    const opened=await callHelper({action:'list'});
+    assert.equal(opened.capabilities.approve,true);
+    assert.equal((await callHelper(approve)).ok,true);
     await until(()=>first.events.some(e=>e.type==='device_status'&&e.payload.status==='approved'));
     assert.equal(f.get('trusted')[0].deviceToken,a);
     assert.equal((await request(approve)).error,'state_conflict');
@@ -128,7 +141,7 @@ test('patched real gateway: management and CLI state, live approval, deny, revok
     state = await list();
     assert.equal((await request(op('revoke',state,state.pending[0]))).error,'state_conflict');
     assert.equal((await request(op('deny',state,state.authorized[0]))).error,'state_conflict');
-    assert.equal((await request(op('deny',state,state.pending[0]))).ok,true);
+    assert.equal((await callHelper(op('deny',state,state.pending[0]))).ok,true);
     await until(()=>!second.sock.connected);
     assert.ok(second.events.some(e=>e.type==='device_status'&&e.payload.status==='denied'));
     assert.deepEqual(f.get('pending'),[]);
@@ -159,7 +172,13 @@ test('patched real gateway: management and CLI state, live approval, deny, revok
     state = await list();
     const cliState = await request({action:'list',cli:true});
     const aRef = cliState.authorized.find(row=>row.deviceToken===a).ref;
-    assert.equal((await request(op('revoke',state,state.authorized.find(row=>row.ref===aRef)))).ok,true);
+    // Obtain and test the real dedicated credential, not just the old session.
+    const issued = await fetch(url+'/auth/session',{method:'POST',headers:{'x-auth-token':process.env.AUTH_TOKEN,'x-device-token':a,'x-forwarded-proto':'https'}});
+    const secret=(await issued.json()).deviceSecret;assert.ok(secret);
+    state=await list();
+    assert.equal((await callHelper(op('revoke',state,state.authorized.find(row=>row.ref===aRef)))).ok,true);
+    const revoked=await fetch(url+'/auth/session',{method:'POST',headers:{'x-device-secret':secret,'x-device-token':a,'x-forwarded-proto':'https'}});
+    assert.equal(revoked.status,401);
     await until(()=>!first.sock.connected);
     assert.equal(third.sock.connected,true);
     assert.equal(f.get('trusted').length,1);
@@ -168,6 +187,18 @@ test('patched real gateway: management and CLI state, live approval, deny, revok
     await until(()=>replayResult!==undefined);
     assert.equal(replayResult,'rejected');
     assert.equal((await request({action:'list',path:'/tmp'})).error,'invalid_request');
+    const c = await connect('device-test-cccccccccccccccc');
+    const d = await connect('device-test-dddddddddddddddd');
+    state = await list();
+    assert.equal(state.pending.length,2);
+    const two = await Promise.all(state.pending.map(row => request(op('approve',state,row))));
+    assert.equal(two.filter(r=>r.ok).length,1);
+    assert.equal(two.filter(r=>r.error==='state_conflict').length,1);
+    state=await list();
+    assert.equal(state.pending.length,1);
+    assert.equal((await request(op('approve',state,state.pending[0]))).ok,true);
+    await until(()=>[c,d].every(device=>device.events.some(e=>e.type==='device_status'&&e.payload.status==='approved')));
+
   } finally {
     sockets.forEach(sock=>sock.disconnect());
     if(server) await new Promise(resolve=>server.stopServer(resolve));

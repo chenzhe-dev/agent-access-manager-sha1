@@ -1,5 +1,5 @@
 [Unit]
-Description=Codex Mobile device management helper (P2 read-only)
+Description=Codex Mobile device management helper (P2.3 default read-only)
 RequiresMountsFor=/home/nas-codex/codex-mobile /vol1/@appcenter/nodejs_v24
 
 [Service]
@@ -12,3 +12,6 @@ ProtectSystem=strict
 ProtectHome=read-only
 RestrictAddressFamilies=AF_UNIX
 UMask=0077
+# Default: fixed original-version read-only adapter. Test writes require explicit isolated test configuration.
+Environment=AAM_DEVICE_ADMIN_MODE=legacy
+Environment=AAM_DEVICE_ADMIN_TEST_WRITES=0

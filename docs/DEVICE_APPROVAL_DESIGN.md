@@ -123,7 +123,7 @@ AAM_TEST_UPSTREAM_ROOT=/absolute/path/to/isolated-checkout node --test tests/ups
 
 P3 可实现只读设备区域、真实能力和故障/过期提示；在用户决定是否接受最小上游改动之前，不提供可用的修改按钮。只有重新隔离验收批准/拒绝/撤销的持久化、并发与运行态效果，才能开放这些能力。
 
-## P2.1 固定版本最小补丁（评审候选，尚未通过开放门禁）
+## P2.1 固定版本最小补丁（历史阶段记录，由 P2.3 后续章节更新）
 
 ### 源码身份与交付
 
@@ -210,3 +210,82 @@ AAM 原 HTTP endpoint、管理员认证/CSRF 及缓存防护保持不变。helpe
 并行多设备及 daemon 异常），评审 native 管理兼容性和可信代码安装方案；
 通过后再实现写结果映射/HTTP 开放门禁、真实 fnOS 管理身份和 CSRF 验收。
 不得部署候选补丁或生产重启，不合并 main。
+
+## P2.3 上游完善与 AAM 正式后端（待实际通道复验）
+
+P2.2 经本地隔离环境阶段评审：基于 AAM `5b2a2bdc17764d179ede6b80da47d7a32512eb56`
+及 P2.1 补丁，实际 Unix Socket、两层 UID、五项设备操作、在线通知、旧专属凭据/会话、
+双设备并发、CLI 竞争、systemd 继承 Socket 等通过；原生写入口和 TTY 停用、推送
+落盘故障残留、双文件崩溃/恢复失败为遗留问题。以上为本地报告的历史结果，
+不是 P2.3 新补丁的实测结论。未将本地报告中的环境细节、配置或数据提交。
+
+### 变更设计
+
+固定上游仍为 0.1.0 / `a6a8c7fe61b016985848271ea0edb0fc83a80988`，
+已验证源 tree 不变；用替换补丁而非整个上游源码维护。
+管理协议升级为 `aam-device-admin/2`，保留原 global revision。
+`src/auth/device-admin.js` 的固定操作协议独立于 Unix transport，由管理 Socket
+和已有原生 Web Socket.IO 共用，最终校验在真实单 writer 进程内完成。
+原生 pending 列表/已授权列表携带 revision 和 opaque ref，修改请求必须使用该
+快照；服务端拒绝无 revision/ref 的旧客户端。Web 页面传回对应行的 ref/revision
+并反馈失败；默认（未启用管理模式）兼容原 CLI 之外的上游原生事件。
+TTY 管理模式仍禁用：回车、deny 无法绑定用户看到的申请代次；最小后续方案是
+显式展示目标及 revision 并输入确认，不弱化检查。CLI 写仍依赖运行中管理接口。
+
+推送绑定真实 trusted 授权代次（新批准使用随机生成值），不依赖独立授权库。
+旧授权记录保持可读，旧订阅仅匹配旧授权；新授权绝不复用旧代次的订阅。
+管理模式中推送仅限真实 trusted 设备（默认模式原有 loopback 使用进程代次）。
+撤销后先移除内存订阅并校验当前授权，持久化失败保留 dirty，2 秒周期、启动以及
+列表/投递时对账；启动时通过实际信任记录和授权代次筛除残留，读表异常时暂停
+投递和清理，避免覆盖未知文件；再次批准也不能复活旧代次订阅。
+DNS 等待后开始 HTTPS 前再次检查当前授权与订阅实例，已发出/已在途消息不可召回。
+结果分开描述真实授权持久化、runtime（连接/会话服务端检查）、push 清理，部分
+成功时不回滚授权、不自动重试。全局 push 清理状态可通过查询观察。
+两份授权文件仍非事务：pending 删除优先，失败不授权；trust 失败后尝试恢复
+pending 并重新读取真实状态。进程崩溃和恢复失败可丢失待批申请，但不补写或恢复
+旧授权；用户须正常重新申请。未覆盖断电、文件系统损坏或管理员离线手改文件的所有情形。
+
+AAM `adapters/fnos/device/device-service.py` 集中固定版本、双模式、协议、脱敏及
+实际调用；原版 P2 固定文件哈希查询保留；patched 模式验证新补丁代码哈希、协议、
+私有目录和 socket 权限及真实对端 UID，失败无降级。管理写编排先获取真实状态、
+校验 target/revision，再转发一次；最终上游原子检查并操作。HTTP gateway
+只处理通用 DTO、原管理员认证、Origin/CSRF、参数校验、超时、结果映射和 no-store。
+部分结果保留维度；通信丢失/无效响应在请求送出后保守为 unknown，不自动重试。
+完整前端契约见 [DEVICE_APPROVAL_API.md](DEVICE_APPROVAL_API.md)。
+
+默认 legacy / 写 flag 0；隔离测试显式 patched 模式，helper 和 HTTP gateway
+同时设置 AAM_DEVICE_ADMIN_TEST_WRITES=1 才可能转发。生产写开放未获授权，
+正式验收及实际可信 code path/权限核验前不得配置此测试 flag。
+本阶段没有安装 unit、修改生产 NAS、升级依赖或开发最终 AAM 页面。
+
+### P2.3 实测结果及下一步
+
+| 检查 | 本轮实际测试 |
+|---|---|
+| 固定 tree、替换补丁正向 check/apply、反向 check/apply | 通过；helper 新文件哈希与目标补丁一致 |
+| 上游完整 `npm test` | 1401/1401 通过（含原 1400 项及新增 DNS 后撤销防投递测试，无失败/跳过） |
+| AAM `python -m unittest discover -s tests` | 35/35 通过（原 31 + 新 4，mock IPC 验证门禁、版本不匹配、partial/unknown、脱敏及不重试） |
+| AAM `python tools/check_source.py` | 通过，含新增集成 JS 语法检查 |
+| 原固定未打补丁上游 `upstream-device-cli.mjs` 的 real query bridge 测试 | 1/1 通过（真实文件及原查询适配，未执行历史漏洞演示） |
+| `upstream-device-recovery.mjs` | 3/3 通过：真实文件进程 SIGKILL、信任写及 pending 恢复双失败、真实 native Socket.IO 审批/revoke、旧专属凭据和会话失效、推送保存失败/重试及重启新代次剔除旧记录 |
+| `upstream-device-admin.mjs` | 1/2；实际存储及 writer lock 通过，真实 IPC 用例在首次管理查询时 AF_UNIX EPERM 阻断（失败，未跳过，也未标记通过） |
+
+云端真实 native gateway 测试在 loopback TCP / Socket.IO 完成，不是 AF_UNIX 管理接口
+连通验证；真实推送网络投递未测试（用真实文件和 DNS/HTTPS 夹具验证发送前的阻断）。
+P2.2 附加断言（设备专属凭据、旧 cookie、双设备并发、实际 adapter gate、推送故障等）
+已整理进正式测试；不同 UID 及 socket activation 需本地重测。未执行原生浏览器
+点按/E2E、TTY PTY 的本轮复验、真实 fnOS 端到端 HTTP 写操作。
+
+本地 Codex 在非生产隔离环境需：
+1. 核验新补丁 SHA256、固定 tree、实际运行 Node/Python、文件所有权、root 管理代码
+   路径；执行说明内两个正式脚本及全量回归。
+2. 真实 AF_UNIX 连通、两层 UID（不同真实账号）、socket activation、CLI/管理
+   并发、真实 helper 的五项操作和双层 gate 默认/显式切换；验证异常与超时不重试。
+3. 实际 fnOS 网关登录、身份头清洗、Origin/CSRF、HTTP 请求及返回结果（包含 partial/unknown）；
+   仅在隔离实例使用测试 flag，检查无 root 审批、无公网端口或真实凭据泄漏。
+4. 原生浏览器点按/缓存旧客户端、TTY 提示、推送故障/重启恢复及授权重新申请，
+   实际服务账号权限与应用/回退过程；未发出的推送不能送往旧授权，已在途消息无法召回。
+
+**批准、拒绝、撤销的生产门禁仍关闭。** 后端候选已具备完整转发和结果处理，
+但 P2.3 实际 Unix Socket 以及正式 fnOS 部署条件尚未通过；不得在 P3 或生产部署
+前将其宣传为已安全开放。等待技术评审及本地复测指令。

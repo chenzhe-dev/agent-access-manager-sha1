@@ -1,5 +1,5 @@
 [Unit]
-Description=Local read-only Codex Mobile device management socket
+Description=Local Codex Mobile device management socket (default read-only)
 
 [Socket]
 ListenStream=/run/codex-mobile-link-device.sock

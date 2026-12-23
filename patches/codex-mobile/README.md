@@ -1,9 +1,9 @@
-# Codex Mobile P2.1 review patch — NOT deployment-ready
+# Codex Mobile P2.3 integration candidate — NOT deployment-ready
 
 - Upstream: https://github.com/Ike-li/codex-mobile
 - Exact commit: `a6a8c7fe61b016985848271ea0edb0fc83a80988` (0.1.0).
 - Git tree verified: `2f4f13b9119a1cdfdbcd22d725f973cea67d74ae`.
-- Patch: `a6a8c7f-device-admin.patch`, SHA256 `d382aad2b45ad26bda6dc3e0ed85479f4f95dd3dd54dfd07471b812b65fdc76f`.
+- Patch: `a6a8c7f-device-admin.patch`, SHA256 `dc74d1c22fa42a93cbaa614cc9f0b15d059242f5a869d710ac7bf26fd7ffe05d`.
 - MIT license: see LICENSE. This directory contains the proposed diff, not the complete upstream project.
 
 ## Reproduce, isolated Linux only
@@ -19,8 +19,8 @@ git apply /path/to/AAM/patches/codex-mobile/a6a8c7f-device-admin.patch
 # Install exactly the locked dependencies in an isolated environment if absent.
 npm ci
 AAM_TEST_UPSTREAM_ROOT="$PWD" node --test /path/to/AAM/tests/upstream-device-admin.mjs
-node --test test/unit/devices.test.mjs test/unit/device-cli.test.mjs
-node --test test/integration/server-integration.test.mjs
+AAM_TEST_UPSTREAM_ROOT="$PWD" node --test /path/to/AAM/tests/upstream-device-recovery.mjs
+npm test
 ```
 
 The test script refuses known deployed locations and existing runtime data.
@@ -41,12 +41,42 @@ Never blindly roll back authorization state or restore an old secret file.
 An operational rollback (not authorized here) requires a service stop,
 reviewed single-writer transition, and a separate retention/backup plan.
 
-## Review gates
+## P2.3 behavior and review gates
 
-The default AAM API still denies every mutation. The opt-in helper
-`AAM_DEVICE_ADMIN_REVIEW_QUERY=1` forwards only list requests; it forcibly
-advertises false write capabilities. The upstream `CODEX_DEVICE_ADMIN=1`
-switch is for isolated testing only. Do not enable it on a deployed service.
-The cloud environment denied even a minimal AF_UNIX bind (EPERM); the real
-gateway integration test therefore failed before its first management query.
-See the design document for results, limitations and mandatory next steps.
+This is a replacement patch against the original pinned commit, not an
+incremental patch applied on top of P2.1. Reverse the previous patch on
+a clean disposable source copy before applying this version. No production
+files, credentials or runtime data should be copied into AAM.
+
+- AAM default remains legacy read-only, with explicit patched mode and
+  test-only write gate at both gateway and helper. See
+  [API contract](../../docs/DEVICE_APPROVAL_API.md).
+- Patched gateway revision / opaque refs now support native Web pending
+  approve/deny and trusted revoke through the same synchronous controller
+  as Unix Socket. Old cached clients lacking revision/ref fail closed;
+  reload the patched Web resources. Legacy/default native behavior remains
+  for unmanaged upstream. Managed TTY Enter/deny remains disabled until
+  an explicit revision-bound target confirmation UX is approved.
+- Trusted grants carry a random authorization generation; push subscriptions
+  bind to that generation, so a disk residual cannot reactivate after a new grant.
+  Existing legacy trusted grants remain readable; legacy subscriptions only
+  match legacy grants, and local-only legacy/default bindings are process-bound.
+  Managed mode requires real trust for push. Cleanup retries every two seconds,
+  at startup and on relevant queries/notifications; send rechecks after DNS.
+  Unreadable push data is preserved and delivery blocked pending recovery.
+- Process crash between pending removal and trust commit or repeated restore
+  failure can lose a pending request; never automatically restore a trust grant,
+  credential or approval. Reapply via normal authentication as needed.
+- Run new recovery tests under isolated Linux; they exercise real store faults
+  and native gateway Socket.IO without requiring AF_UNIX. The separate admin
+  test exercises actual management socket and AAM helper when AF_UNIX is allowed.
+  Cloud AF_UNIX EPERM remains a real test blocker, not a passing test.
+
+Local Codex should rerun both test scripts at the fixed base tree, including
+a distinct UID for each peer rejection check, real socket-activated helper and
+HTTP gateway with opt-in test gate, CSRF positive/negative cases and
+partial/unknown mapping. Verify cached browser resource compatibility,
+native UI click-through, concurrent CLI and manage requests, process crash
+and push recovery, service timeout, and actual fnOS isolation. Do not install
+or restart production without separate authorization. Do not set the test
+gate on production. See design and API docs for deployment prerequisites.

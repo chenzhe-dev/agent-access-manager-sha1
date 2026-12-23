@@ -118,6 +118,29 @@ class DeviceGatewayTests(unittest.TestCase):
             with patch.object(app.socket, 'socket', side_effect=exc):
                 self.assertEqual(app.device_request({'action': 'list'})['error'], code)
 
+    def test_http_transport_preserves_partial_and_unknown(self):
+        req = {'action': 'revoke', 'ref': REF, 'revision': REV}
+        conn = Mock()
+        conn.__enter__ = Mock(return_value=conn)
+        conn.__exit__ = Mock(return_value=False)
+        partial = {'ok': False, 'error': 'operation_failed', 'outcome': 'partial', 'persistence': 'confirmed',
+                   'runtime': 'confirmed', 'push': 'pending'}
+        success = {'ok': True, 'outcome': 'success', 'persistence': 'confirmed', 'runtime': 'confirmed', 'push': 'confirmed'}
+        with patch.dict('os.environ', {'AAM_DEVICE_ADMIN_TEST_WRITES': '1'}), patch.object(app.socket, 'socket', return_value=conn):
+            for body, status in [(partial, 503), (success, 200)]:
+                conn.makefile.return_value = io.BytesIO(json.dumps(body).encode() + b'\n')
+                obj = post(action='revoke')
+                obj.do_POST()
+                self.assertEqual(obj.result[0], status)
+                self.assertEqual(json.loads(obj.result[1]), body)
+            conn.makefile.return_value = io.BytesIO(b'not json')
+            self.assertEqual(app.device_request(req)['outcome'], 'unknown')
+            conn.sendall.side_effect = TimeoutError()
+            self.assertEqual(app.device_request(req)['outcome'], 'unknown')
+        with patch.dict('os.environ', {'AAM_DEVICE_ADMIN_TEST_WRITES': '0'}), patch.object(app.socket, 'socket') as call:
+            self.assertEqual(app.device_request(req)['error'], 'mutation_disabled')
+            call.assert_not_called()
+
     def test_malformed_helper_success_does_not_leak(self):
         conn = Mock()
         conn.__enter__ = Mock(return_value=conn)
@@ -179,10 +202,11 @@ class DeviceHelperTests(unittest.TestCase):
         conn.__enter__ = Mock(return_value=conn)
         conn.__exit__ = Mock(return_value=False)
         conn.getsockopt.return_value = struct.pack('3i', 2, 1000, 1000)
-        body = {**listing(), 'capabilities': dict.fromkeys(('list', 'approve', 'deny', 'revoke'), True)}
+        body = {**listing(), 'protocol': HELPER.PROTOCOL, 'push': 'confirmed', 'capabilities': HELPER.LIVE_CAPABILITIES}
         with patch.dict('os.environ', {'AAM_DEVICE_ADMIN_REVIEW_QUERY': '1'}), \
                 patch.object(HELPER.os, 'getuid', return_value=1000), \
-                patch.object(HELPER.os, 'lstat', return_value=Mock(st_mode=stat.S_IFSOCK | 0o600, st_uid=1000)), \
+                patch.object(HELPER, 'verify_patched', return_value=True), \
+                patch.object(HELPER.os, 'lstat', side_effect=lambda path: Mock(st_mode=(stat.S_IFDIR | 0o700) if path == HELPER.DATA else (stat.S_IFSOCK | 0o600), st_uid=1000)), \
                 patch.object(HELPER.socket, 'socket', return_value=conn):
             for action in ('list', 'approve', 'deny', 'revoke'):
                 conn.makefile.return_value = io.BytesIO(json.dumps(body).encode() + b'\n')
@@ -197,6 +221,50 @@ class DeviceHelperTests(unittest.TestCase):
             self.assertEqual(HELPER.dispatch({'action': 'list'})['error'], 'state_unavailable')
             conn.getsockopt.return_value = struct.pack('3i', 2, 2000, 2000)
             self.assertEqual(HELPER.dispatch({'action': 'list'})['error'], 'state_unavailable')
+
+    def test_patched_write_gate_and_no_retry(self):
+        live = {**listing(), 'protocol': HELPER.PROTOCOL, 'push': 'confirmed', 'capabilities': HELPER.LIVE_CAPABILITIES}
+        success = {'ok': True, 'outcome': 'success', 'persistence': 'confirmed', 'runtime': 'confirmed', 'push': 'not_applicable'}
+        req = {'action': 'approve', 'ref': REF, 'revision': REV}
+        with patch.dict('os.environ', {'AAM_DEVICE_ADMIN_MODE': 'patched', 'AAM_DEVICE_ADMIN_TEST_WRITES': '1'}), \
+                patch.object(HELPER, 'current_query', return_value=live), patch.object(HELPER, 'live_request', return_value=success) as call:
+            self.assertEqual(HELPER.dispatch(req), success)
+            call.assert_called_once_with(req)
+            call.reset_mock()
+            self.assertEqual(HELPER.dispatch({**req, 'revision': 'c' * 64})['error'], 'state_conflict')
+            call.assert_not_called()
+            call.return_value = HELPER.uncertain('timeout')
+            self.assertEqual(HELPER.dispatch(req)['outcome'], 'unknown')
+            call.assert_called_once_with(req)
+        with patch.dict('os.environ', {'AAM_DEVICE_ADMIN_MODE': 'patched', 'AAM_DEVICE_ADMIN_TEST_WRITES': '0'}), \
+                patch.object(HELPER, 'current_query', return_value=live), patch.object(HELPER, 'live_request') as call:
+            self.assertEqual(HELPER.dispatch(req)['error'], 'mutation_disabled')
+            call.assert_not_called()
+
+    def test_pinned_version_mismatch_fails_closed(self):
+        with patch.object(HELPER, 'verify_patched', return_value=False), patch.object(HELPER.socket, 'socket') as conn:
+            self.assertEqual(HELPER.live_request({'action': 'list'})['error'], 'upstream_version_mismatch')
+            conn.assert_not_called()
+
+    def test_live_mutation_response_validation(self):
+        import stat
+        import struct
+        conn = Mock()
+        conn.__enter__ = Mock(return_value=conn)
+        conn.__exit__ = Mock(return_value=False)
+        conn.getsockopt.return_value = struct.pack('3i', 2, 1000, 1000)
+        partial = {'ok': False, 'error': 'operation_failed', 'outcome': 'partial', 'persistence': 'confirmed',
+                   'runtime': 'confirmed', 'push': 'pending'}
+        req = {'action': 'revoke', 'ref': REF, 'revision': REV}
+        with patch.object(HELPER, 'verify_patched', return_value=True), patch.object(HELPER.os, 'getuid', return_value=1000), \
+                patch.object(HELPER.os, 'lstat', side_effect=lambda path: Mock(st_mode=(stat.S_IFDIR | 0o700) if path == HELPER.DATA else (stat.S_IFSOCK | 0o600), st_uid=1000)), \
+                patch.object(HELPER.socket, 'socket', return_value=conn):
+            conn.makefile.return_value = io.BytesIO(json.dumps(partial).encode() + b'\n')
+            self.assertEqual(HELPER.live_request(req), partial)
+            conn.makefile.return_value = io.BytesIO(json.dumps({**partial, 'secretHash': 'test-secret'}).encode() + b'\n')
+            self.assertEqual(HELPER.live_request(req)['outcome'], 'unknown')
+            conn.sendall.side_effect = TimeoutError()
+            self.assertEqual(HELPER.live_request(req), HELPER.uncertain('timeout'))
 
     def test_unix_peer_uid_enforced_before_read(self):
         import struct
