@@ -1,0 +1,14 @@
+[Unit]
+Description=Codex Mobile device management helper (P2 read-only)
+RequiresMountsFor=/home/nas-codex/codex-mobile /vol1/@appcenter/nodejs_v24
+
+[Service]
+User=nas-codex
+Group=nas-codex
+ExecStart=/usr/bin/python3 /usr/local/libexec/agent-access-manager/device-service.py
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX
+UMask=0077

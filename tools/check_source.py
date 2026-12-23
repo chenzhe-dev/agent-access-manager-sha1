@@ -20,5 +20,8 @@ if node:
         subprocess.run([node, '--check', '-'], input=script, text=True,
                        encoding='utf-8', check=True)
     print('Embedded JavaScript syntax: passed')
+    for script in ('adapters/fnos/device/device-query.mjs', 'tests/upstream-device-cli.mjs'):
+        subprocess.run([node, '--check', str(ROOT / script)], check=True)
+    print('Device approval JavaScript syntax: passed')
 else:
     print('Embedded JavaScript syntax: skipped (Node.js not installed)')

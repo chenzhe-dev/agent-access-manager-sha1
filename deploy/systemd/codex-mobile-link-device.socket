@@ -1,0 +1,12 @@
+[Unit]
+Description=Local read-only Codex Mobile device management socket
+
+[Socket]
+ListenStream=/run/codex-mobile-link-device.sock
+SocketUser=nas-codex
+SocketGroup=codex-mobile-link
+SocketMode=0660
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
