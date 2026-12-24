@@ -351,3 +351,16 @@ Playwright 1.61.1，在 runner 临时目录安装测试依赖及 Chromium，不�
 本地云端再次启动浏览器失败，官方浏览器下载也返回 HTTP 403。
 CI 必须以实际运行结果及截图产物为准；未取得产物前不视为截图交付完成，
 即使通过也不代表 P4 真实 fnOS/网关或授权链路验收。
+
+### P3 补充浏览器验证结果（2026-12-24）
+
+- 测试提交：`947f9d351f83e23d5758ba95ba734891a315fd04`。
+- [GitHub Actions #11](https://github.com/chenzhe-dev/agent-access-manager-sha1/actions/runs/51529421985)：
+  offline-checks 与 device-ui-browser 均成功。
+- 浏览器任务实际执行日志：list, actions, modes, feedback, recovery, 1024/360px layout passed。
+- [桌面截图（1024×819）](reports/p3-screenshots/devices-1024.png)；
+  [窄窗口截图（360×889）](reports/p3-screenshots/devices-360.png)。
+  两张截图均为真实 Chromium 渲染、合成 HTTP 数据，已核验并归档。
+- CI 原始产物 ZIP SHA-256：`5f2ebb29c727ed13346650d58a6dbcd353d9517bece8abbbd5212d00cea46773`。
+- 此结果补齐 P3 浏览器/布局测试与截图交付，不替代真实 AF_UNIX、fnOS 网关、
+  HTTPS iframe Origin、PWA 缓存自然更新或生产验收；生产写门禁保持关闭。
