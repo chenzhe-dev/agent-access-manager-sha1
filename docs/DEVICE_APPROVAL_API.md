@@ -98,3 +98,21 @@ forwarding, CSRF, trusted immutable code install path, service accounts,
 socket activation/ownership, fixed patch/runtime version, full integration,
 rollback and written user approval are required for future production
 opening. No production unit or UI is installed in P2.3.
+
+## P3 管理界面调用约定
+
+页面仅访问上述同源 AAM HTTP API（不直接访问上游）。列表与能力分别读取，
+取交集决定按钮权限；只有两响应均为 live 才允许写。原版及缺少 mode
+的旧版只读。查询失败清除旧列表、计数显示未知，而不是零。
+
+设备动作串行化：拒绝、撤销先二次确认，提交前重新 GET 列表及能力，
+若 revision、设备状态或能力变化则取消请求并要求重新确认；批准同样
+执行预检查。POST 仅携带当前 ref 和 revision，带固定 CSRF 标头，
+不缓存，不跳转。服务端仍独立强制身份、Origin、revision 和双层门禁。
+
+写入不进行乐观更新。成功、拒绝/未执行、冲突、partial 和 unknown 分别
+显示；部分/未知结果展示持久化、运行态、推送三个维度，随后仅 GET。
+10 秒客户端请求超时或不符合合同的写响应视为 unknown；从不自动重试写。
+可见页面每 30 秒刷新、重新可见时刷新，忙碌时跳过刷新。
+设备引用仅显示前 12 位，完整引用只用于同源操作；不展示凭据、虚构设备名、
+在线状态或未经合同支持的字段。

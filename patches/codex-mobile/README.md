@@ -1,9 +1,9 @@
-# Codex Mobile P2.3 integration candidate — NOT deployment-ready
+# Codex Mobile P3 integration candidate — NOT deployment-ready
 
 - Upstream: https://github.com/Ike-li/codex-mobile
 - Exact commit: `a6a8c7fe61b016985848271ea0edb0fc83a80988` (0.1.0).
 - Git tree verified: `2f4f13b9119a1cdfdbcd22d725f973cea67d74ae`.
-- Patch: `a6a8c7f-device-admin.patch`, SHA256 `dc74d1c22fa42a93cbaa614cc9f0b15d059242f5a869d710ac7bf26fd7ffe05d`.
+- Patch: `a6a8c7f-device-admin.patch`, SHA256 `63f806a2e071494db6dc5bfa471a72f9f05e67325afeaae154dbec0bdef9eb52`.
 - MIT license: see LICENSE. This directory contains the proposed diff, not the complete upstream project.
 
 ## Reproduce, isolated Linux only
@@ -80,3 +80,7 @@ native UI click-through, concurrent CLI and manage requests, process crash
 and push recovery, service timeout, and actual fnOS isolation. Do not install
 or restart production without separate authorization. Do not set the test
 gate on production. See design and API docs for deployment prerequisites.
+
+P3 changes only the upstream waiting-page instruction: use an approved management UI or the running management CLI, not Enter. The revised HTML is pinned by the helper; P2.3 acceptance refers to the previous patch and does not establish P4 acceptance.
+
+P4 must additionally verify the natural Service Worker cache update sequence with the old PWA (no disabling SW during acceptance), native Web/CLI compatibility, and managed waiting-screen instructions.

@@ -1,0 +1,19 @@
+import {createApi} from './api.mjs';
+import {createDeviceModel} from './model.mjs';
+import {createView} from './view.mjs';
+
+const root=document.querySelector('#device-management');
+const dialog=root.querySelector('#device-confirm');
+function confirm(action,ref){
+  dialog.querySelector('p').textContent=(action==='deny'?'拒绝待审批设备':'撤销已授权设备')+'（引用 '+ref.slice(0,12)+'…）？';
+  return new Promise(resolve=>{
+    dialog.returnValue='cancel';
+    dialog.addEventListener('close',()=>resolve(dialog.returnValue==='confirm'),{once:true});
+    dialog.showModal();
+  });
+}
+const model=createDeviceModel(createApi(),createView(root,(action,ref)=>model.operate(action,ref)),confirm);
+root.querySelector('#device-refresh').addEventListener('click',()=>model.refresh());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)model.refresh();});
+setInterval(()=>{if(!document.hidden)model.refresh();},30000);
+model.refresh();

@@ -1,3 +1,16 @@
+diff --git a/public/index.html b/public/index.html
+index 6831d11..7f94e46 100644
+--- a/public/index.html
++++ b/public/index.html
+@@ -35,7 +35,7 @@
+ <!-- Device auth waiting screen -->
+ <div id="device-auth">
+   <h2><span data-icon="hourglass"></span> 等待设备授权</h2>
+-  <p>请在服务器端按<strong>回车键</strong>批准此设备，或运行：</p>
++  <p>请由管理员在已授权的管理界面批准此设备，或在服务器端运行：</p>
+   <div id="device-id-display"></div>
+   <p style="font-size:12px;color:var(--text-muted)">node scripts/device.js approve &lt;ID&gt;</p>
+ </div>
 diff --git a/public/js/app.js b/public/js/app.js
 index e13f8af..e88ad4d 100644
 --- a/public/js/app.js

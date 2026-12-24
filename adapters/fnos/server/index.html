@@ -9,6 +9,27 @@
   label, input { display: block; }
   input { box-sizing: border-box; width: 100%; margin: .5rem 0 1rem; padding: .6rem; font: inherit; }
   button, a { font: inherit; margin: 0 .5rem .5rem 0; }
+  .device-section { margin-top: 1.5rem; border-top: 1px solid #d1d5db; padding-top: 1rem; }
+  .device-title { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
+  .device-title h2 { font-size:1.15rem; margin:.25rem 0; }
+  .device-section h3 { font-size:1rem; margin:1rem 0 .4rem; }
+  .device-stats { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin:.8rem 0; }
+  .device-stat { border:1px solid #d1d5db; border-radius:6px; padding:.65rem; min-width:0; }
+  .device-stat strong { font-size:1.5rem; display:block; margin-top:.25rem; }
+  .device-list { padding:0; list-style:none; margin:0; }
+  .device-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem; border:1px solid #d1d5db; border-radius:6px; padding:.65rem; margin:.5rem 0; }
+  .device-details { display:grid; gap:.2rem; min-width:0; overflow-wrap:anywhere; }
+  .device-meta,.device-ref,#device-updated { font-size:.82rem; color:#59636f; }
+  .device-actions { display:flex; flex-wrap:wrap; gap:.4rem; }
+  .device-actions button,.device-title button,dialog button { margin:0; padding:.35rem .65rem; }
+  .device-primary:not(:disabled) { color:#155b39; }
+  .device-danger:not(:disabled) { color:#a12626; }
+  .device-empty { color:#59636f; font-size:.9rem; padding:.5rem; }
+  #device-state,#device-result { font-size:.9rem; overflow-wrap:anywhere; }
+  #device-result:not(:empty) { border-left:3px solid #66778b; padding:.35rem .65rem; background:#f4f5f7; }
+  #device-result p { margin:.25rem 0; }
+  dialog { max-width: min(26rem, calc(100% - 3rem)); border:1px solid #a4abb3; border-radius:6px; }
+  @media(max-width:380px) { body { margin:12px; } .device-row { align-items:stretch; } .device-actions { width:100%; } }
 </style>
 <main>
   <label for="url">Codex Chat 公网 IPv6 登录地址</label>
@@ -21,7 +42,26 @@
   <p>Codex Mobile 登录口令</p>
   <button id="copy-token">复制口令</button>
   <p id="token-status" role="status"></p>
+  <section id="device-management" class="device-section" aria-labelledby="device-heading">
+    <div class="device-title"><h2 id="device-heading">设备授权管理</h2><button type="button" id="device-refresh">刷新设备</button></div>
+    <p id="device-state" role="status">正在读取设备状态…</p>
+    <div class="device-stats">
+      <div class="device-stat">待审批设备<strong id="device-pending-count">—</strong></div>
+      <div class="device-stat">已授权设备<strong id="device-authorized-count">—</strong></div>
+    </div>
+    <p id="device-updated"></p>
+    <div id="device-result" role="status" aria-live="polite"></div>
+    <h3>待审批设备</h3><ul id="device-pending" class="device-list"></ul>
+    <h3>已授权设备</h3><ul id="device-authorized" class="device-list"></ul>
+    <p class="device-meta">已授权不代表在线。设备引用为脱敏标识。</p>
+    <dialog id="device-confirm" aria-labelledby="device-confirm-title">
+      <h3 id="device-confirm-title">确认操作</h3><p></p>
+      <button type="button" onclick="this.closest('dialog').close('cancel')">取消</button>
+      <button type="button" class="device-danger" onclick="this.closest('dialog').close('confirm')">确认</button>
+    </dialog>
+  </section>
 </main>
+<script type="module" src="/app/codex-mobile-link/device-ui/controller.mjs"></script>
 <script>
 const url = document.querySelector('#url');
 const copy = document.querySelector('#copy');

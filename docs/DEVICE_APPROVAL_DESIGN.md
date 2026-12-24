@@ -289,3 +289,56 @@ P2.2 附加断言（设备专属凭据、旧 cookie、双设备并发、实际 a
 **批准、拒绝、撤销的生产门禁仍关闭。** 后端候选已具备完整转发和结果处理，
 但 P2.3 实际 Unix Socket 以及正式 fnOS 部署条件尚未通过；不得在 P3 或生产部署
 前将其宣传为已安全开放。等待技术评审及本地复测指令。
+
+## P3：设备授权管理界面
+
+开发基线为 ad063ad0a0e866a8e2f66e3e36248e7b288cb4c7，
+P2.3 脱敏验收摘要见 [报告](reports/P2_3_LOCAL_ACCEPTANCE_REPORT.md)。
+本阶段新增现有复制地址/口令页面中的独立设备管理区，复用原设计语言。
+静态模块由管理员校验后的 AAM HTTP 路由固定白名单提供。
+
+- `device-ui/api.mjs`：同源固定合同、能力交集、字段白名单、超时、结果映射。
+- `device-ui/model.mjs`：快照及串行状态、预提交 GET、冲突、确认、后续 GET；无重试写。
+- `device-ui/view.mjs`：列表、统计、只读及错误/结果；使用 textContent。
+- `device-ui/controller.mjs`：事件、确认对话框及可见性/定时刷新。
+- 上游补丁仅改等待页提示及其固定文件哈希；不恢复受管理模式 TTY 快捷审批。
+- 不更改后端真实授权机制、双层门禁、原生 Web 或 CLI 业务逻辑。
+
+### 可重复测试
+
+在 AAM 根目录运行：
+```sh
+python -m unittest discover -s tests
+python tools/check_source.py
+node --test tests/device-ui.test.mjs
+AAM_TEST_UPSTREAM_ROOT=/path/to/patched-source node --test tests/device-ui-upstream.test.mjs
+AAM_TEST_UPSTREAM_ROOT=/path/to/patched-source node --test tests/upstream-device-admin.mjs tests/upstream-device-recovery.mjs
+AAM_TEST_UPSTREAM_ROOT=/path/to/patched-source AAM_UI_SCREENSHOT_DIR=/tmp/aam-ui-demo node tests/device-ui-browser.mjs
+```
+
+浏览器测试使用固定合成 HTTP 响应和实际页面/模块，不代表真实授权或 fnOS 网关验收。
+须安装与上游 Playwright 匹配的 Chromium；亦可通过 AAM_BROWSER_EXECUTABLE
+指定已有兼容浏览器。截图只含合成数据。上游需另运行 npm test。
+
+### P4 本地验收清单（尚未批准生产开放）
+
+- 真实 fnOS 网关管理员身份头清洗、重新注入、会话过期、非管理员及伪造身份隔离。
+- 真实 HTTPS iframe Origin、跨站请求、CSRF、Cookie/会话行为。
+- 真实 Unix Socket、两层门禁四种组合、旧版只读，核验固定补丁版本及可信安装路径。
+- 实际界面桌面/窄窗口、列表、三个写操作、重复点击、冲突、partial/unknown、
+  超时、服务异常恢复及原有地址/口令/健康检查/证书修复。
+- 原生 Web 审批、CLI 写通道、TTY 禁用及等待提示；旧 PWA Service Worker
+  缓存自然更新时序（不关闭 SW 验收），旧页面不应绕过 revision。
+- 上游故障恢复、权限/会话及推送订阅撤销验证，安装回退及写门禁默认关闭。
+- 生产开启必须单独批准；P3 不部署、不合并 main。
+
+### P3 云端测试记录
+
+- AAM Python 单元测试 36/36、前端 API/状态单元测试 9/9、固定上游等待页
+  断言 1/1、源码检查通过；上游完整 npm test 1401/1401。
+- 固定树补丁应用与反向回退通过。真实上游恢复/原生接口 3/3 通过，
+  管理接口 1/2；另一项 AF_UNIX bind/connect EPERM，需本地复测。
+- 浏览器脚本未执行到页面断言：Chromium 可执行文件不可用；远端浏览器
+  不能连接隔离环境的 loopback。未取得真实截图，也未验证窗口布局。
+  P4 需运行浏览器脚本生成合成数据截图，再在真实 fnOS 中复验。
+- P3 当前为开发交接候选，未完成全部验收项；默认双写门禁关闭。

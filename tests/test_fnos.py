@@ -62,6 +62,16 @@ class GatewayTests(unittest.TestCase):
         obj.do_GET()
         self.assertEqual(obj.result[0], 403)
 
+    def test_device_assets_are_admin_only_and_allowlisted(self):
+        route = app.BASE + '/device-ui/api.mjs'
+        for path, headers, expected in [(route, [], 403), (route, ADMIN, 200),
+                                        (app.BASE + '/device-ui/../server.py', ADMIN, 404)]:
+            obj = handler(app.Handler, path, headers)
+            obj.do_GET()
+            self.assertEqual(obj.result[0], expected)
+        self.assertIn(b'device-management', app.HTML)
+        self.assertIn(b'/device-ui/controller.mjs', app.HTML)
+
     def test_admin_page_contains_integrated_copy_action(self):
         obj = handler(app.Handler, '/', ADMIN)
         obj.do_GET()

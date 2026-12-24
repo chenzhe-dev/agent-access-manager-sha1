@@ -17,6 +17,10 @@ from linkprobe import PORT, public_addresses, websocket_ready
 BASE = '/app/codex-mobile-link'
 HERE = Path(__file__).resolve().parent
 HTML = (HERE / 'index.html').read_bytes()
+DEVICE_ASSETS = {
+    '/device-ui/' + name: (HERE / 'device-ui' / name).read_bytes()
+    for name in ('api.mjs', 'model.mjs', 'view.mjs', 'controller.mjs')
+}
 DEVICE_BASE = '/api/device-approval/v1'
 DEVICE_SOCKET = '/run/codex-mobile-link-device.sock'
 DEVICE_ACTIONS = ('approve', 'deny', 'revoke')
@@ -179,6 +183,8 @@ class Handler(BaseHTTPRequestHandler):
             if result['ok'] and device_path(self.path).endswith('/capabilities'):
                 result = {'ok': True, 'capabilities': result['capabilities'], 'runtime': 'unconfirmed', **{k: result[k] for k in ('mode', 'push') if k in result}}
             self.device_respond(result)
+        elif device_path(self.path) in DEVICE_ASSETS:
+            self.respond(200, DEVICE_ASSETS[device_path(self.path)], 'text/javascript; charset=utf-8')
         elif self.path in (BASE, BASE + '/', '/'):
             self.respond(200, HTML, 'text/html; charset=utf-8')
         elif self.path in (BASE + '/current', '/current'):
@@ -265,7 +271,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy',
-                         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                         "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
                          "connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(body)

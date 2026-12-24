@@ -1,0 +1,49 @@
+const typeLabel={android:'Android',ios:'iOS',windows:'Windows',mac:'Mac',linux:'Linux',unknown:'未知类型'};
+const actions={approve:'批准',deny:'拒绝',revoke:'撤销授权'};
+const resultText={success:'操作已确认完成。',failed:'请求未通过，未执行操作。',not_executed:'操作未执行，请检查当前能力或服务状态。',
+  partial:'操作部分完成，请查看各项结果并核对当前列表。不要直接重试。',unknown:'操作结果未知，请核对当前列表，不要直接重试。',
+  conflict:'设备状态或权限已变化，列表已重新读取。请重新确认后操作。'};
+const dimension={confirmed:'已确认',unknown:'未知',unconfirmed:'未确认',pending:'待清理',not_applicable:'不适用',not_attempted:'未尝试'};
+function time(value){return value===null?'—':new Date(value).toLocaleString('zh-CN',{hour12:false});}
+function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
+export function createView(root, operate) {
+  const el=id=>root.querySelector('#'+id);
+  function rows(target,records,state,busy,pending) {
+    target.replaceChildren();
+    if (!records.length) {target.append(node('p',pending?'暂无待审批设备。':'暂无已授权设备。','device-empty'));return;}
+    for(const record of records) {
+      const item=node('li',undefined,'device-row');
+      const details=node('div',undefined,'device-details');
+      details.append(node('strong',typeLabel[record.deviceType]),node('span','引用 '+record.ref.slice(0,12)+'…','device-ref'),
+        node('span',(pending?'申请时间：':'授权时间：')+time(pending?record.requestedAt:record.approvedAt),'device-meta'));
+      if(!pending)details.append(node('span','最近记录：'+time(record.lastSeenAt),'device-meta'));
+      const buttons=node('div',undefined,'device-actions');
+      for(const action of pending?['approve','deny']:['revoke']){
+        const button=node('button',actions[action],action==='approve'?'device-primary':'device-danger');
+        button.type='button';button.disabled=busy||state.capabilities[action]!==true;
+        button.addEventListener('click',()=>operate(action,record.ref));buttons.append(button);
+      }
+      item.append(details,buttons);target.append(item);
+    }
+  }
+  return ({state,busy,unavailable,message})=>{
+    el('device-refresh').disabled=busy;
+    el('device-pending-count').textContent=state?String(state.pending.length):'—';
+    el('device-authorized-count').textContent=state?String(state.authorized.length):'—';
+    el('device-state').textContent=unavailable?'设备服务暂不可用，请刷新重试。':!state?'正在读取设备状态…':
+      (state.mode==='legacy'?'原版兼容 · 只读模式':
+        ['approve','deny','revoke'].some(k=>state.capabilities[k])?'管理接口可用 · 按权限操作':'只读模式 · 写操作未开放');
+    el('device-updated').textContent=state?'数据读取：'+time(state.observedAt)+(state.push==='pending'?' · 推送清理待完成':''):'';
+    if(state){rows(el('device-pending'),state.pending,state,busy,true);rows(el('device-authorized'),state.authorized,state,busy,false);}
+    else {el('device-pending').replaceChildren();el('device-authorized').replaceChildren();}
+    el('device-result').replaceChildren();
+    if(message){
+      el('device-result').append(node('p',resultText[message.outcome]||resultText.unknown));
+      if(['partial','unknown','success'].includes(message.outcome)){
+        el('device-result').append(node('p','持久化：'+(dimension[message.persistence]||'未知')+
+          '；运行态：'+(dimension[message.runtime]||'未知')+'；推送清理：'+(dimension[message.push]||'未知')));
+      }
+    }
+    root.setAttribute('aria-busy',String(busy));
+  };
+}

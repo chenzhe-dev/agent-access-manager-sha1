@@ -90,6 +90,7 @@ def valid_rows(body):
 
 
 PATCHED_FILES = {
+    'public/index.html': '7e9c52357c61f4ad1313e350955a8bf4346709c845f96883e9dd5b287b473a7a',
     'server.js': 'a36795a887a768c99feb1e8113f484f9bb353fae18695d0d5a13277529579f5f',
     'src/auth/devices.js': 'cf036e4ac9f050c1a177da3742824d8dc59f0628a26ca7385490b309fde55353',
     'src/auth/device-admin.js': '27356a2eb3bd568d0aab19f5695dc2378807c35c4b8a1d021646e7a3c3a5393b',
