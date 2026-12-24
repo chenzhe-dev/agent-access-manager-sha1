@@ -21,3 +21,29 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python tools/check_source.py
       - run: node --test tests/device-ui.test.mjs
+
+  device-ui-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated browser test dependency
+        run: |
+          mkdir -p "$RUNNER_TEMP/aam-ui"
+          printf '{"private":true}\n' > "$RUNNER_TEMP/aam-ui/package.json"
+          npm install --prefix "$RUNNER_TEMP/aam-ui" --no-save --ignore-scripts --no-audit --no-fund playwright@1.61.1
+          node "$RUNNER_TEMP/aam-ui/node_modules/playwright/cli.js" install --with-deps chromium --only-shell
+      - name: Run synthetic HTTP browser fixture
+        run: |
+          AAM_TEST_UPSTREAM_ROOT="$RUNNER_TEMP/aam-ui" AAM_UI_SCREENSHOT_DIR="$RUNNER_TEMP/aam-ui-screenshots" node tests/device-ui-browser.mjs
+      - name: Upload synthetic device UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: p3-device-ui-screenshots
+          path: ${{ runner.temp }}/aam-ui-screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 14

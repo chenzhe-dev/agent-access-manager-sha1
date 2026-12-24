@@ -342,3 +342,12 @@ AAM_TEST_UPSTREAM_ROOT=/path/to/patched-source AAM_UI_SCREENSHOT_DIR=/tmp/aam-ui
   不能连接隔离环境的 loopback。未取得真实截图，也未验证窗口布局。
   P4 需运行浏览器脚本生成合成数据截图，再在真实 fnOS 中复验。
 - P3 当前为开发交接候选，未完成全部验收项；默认双写门禁关闭。
+
+### P3 浏览器补充复测入口
+
+新增独立 GitHub Actions 浏览器任务 `device-ui-browser`，使用与固定上游一致的
+Playwright 1.61.1，在 runner 临时目录安装测试依赖及 Chromium，不升级项目或 NAS 依赖。
+执行同一合成 HTTP fixture，归档 1024px、360px 的截图（仅合成设备数据）。
+本地云端再次启动浏览器失败，官方浏览器下载也返回 HTTP 403。
+CI 必须以实际运行结果及截图产物为准；未取得产物前不视为截图交付完成，
+即使通过也不代表 P4 真实 fnOS/网关或授权链路验收。
