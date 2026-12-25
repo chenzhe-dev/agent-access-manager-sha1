@@ -31,6 +31,8 @@
 
 ## 环境配置
 
+fnOS 管理入口需要配置可正常验证的 HTTPS，尤其是公网 IPv6 直接访问时的 IP SAN、默认服务证书以及应用范围 CA。参见 [私有 CA 与 IPv6 HTTPS](PRIVATE_CA_IPV6.md)。
+
 将 `deploy/settings.env.example` 复制为 `/etc/agent-access-manager/settings.env`，逐项调整。文件只放非秘密的部署参数，建议 root 所有、0644；目录和文件不得允许应用用户写入，因为 shell 和 root 辅助服务都会读取它。
 
 | 参数 | 作用 |

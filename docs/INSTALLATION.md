@@ -4,7 +4,7 @@ Agent Access Manager（AAM）V1.0.2 使用 fnOS 应用中心安装 FPK。应用�
 
 ## 1. 获取安装包或从源码构建
 
-预编译安装包应来自已正式发布的对应 GitHub Release，并附带 `SHA256SUMS`、`build-info.json`、同版本 `deployment` 附件及源码归档。下载后先校验 FPK 和 deployment 文件，再通过 fnOS 应用中心的手动安装导入。正式分发条件未满足时暂停发布，已审核源码仍可用于本地调试构建。
+符合平台公开分发条件的预编译安装包可从对应 GitHub Release 获取，并附带 `SHA256SUMS`、`build-info.json`、同版本 `deployment` 附件。下载后先校验 FPK 和 deployment 文件，再通过 fnOS 应用中心手动安装。V1.0.2 不申请飞牛开发者证书；完整源码和构建指南独立发布，未签名本地调试包由用户在自己管理的设备上构建使用。
 
 两种交付渠道共用 `tools/build_fpk.py`：GitHub Releases 下载已验收 FPK，
 或从同版本源码自行构建。要求 Linux、Git（检出/生成源码归档）、Python 3.9+、
@@ -13,8 +13,10 @@ Agent Access Manager（AAM）V1.0.2 使用 fnOS 应用中心安装 FPK。应用�
 无 fnpack 时只能构建 staging，不能宣称有真实 FPK。
 
     # 生产身份：仅构建 staging，或生成仅限本地调试的未签名包
-    python tools/build_fpk.py --profile production --stage-only --output /tmp/aam-prod-stage
-    python tools/build_fpk.py --profile production --unsigned-test --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-prod-diagnostic
+    python tools/build_fpk.py --profile production --version 1.0.2 --stage-only --output /tmp/aam-prod-stage
+    python tools/build_fpk.py --profile production --version 1.0.2 --unsigned-test --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-prod-diagnostic
+    (cd /tmp/aam-prod-diagnostic && sha256sum -c SHA256SUMS)
+    (cd /tmp/aam-prod-diagnostic/deployment && sha256sum -c SHA256SUMS)
 
     # 独立测试身份：唯一固定隔离配置
     python tools/build_fpk.py --profile isolated-test --stage-only --output /tmp/aam-iso-stage
@@ -29,7 +31,7 @@ SHA-256 文件。可从对应评审提交生成：
     git archive --format=tar.gz --output=/tmp/aam-source.tar.gz HEAD
     sha256sum /tmp/aam-source.tar.gz
     # 独立解压完整归档，进入解压根目录（不需要 .git）
-    python tools/build_fpk.py --source-archive /tmp/aam-source.tar.gz --source-archive-sha256 "$VERIFIED_SOURCE_SHA256" --profile isolated-test --unsigned-test --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-source-fpk
+    python tools/build_fpk.py --source-archive /tmp/aam-source.tar.gz --source-archive-sha256 "$VERIFIED_SOURCE_SHA256" --profile production --version 1.0.2 --unsigned-test --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-source-fpk
 
 归档必须携带可核验的源码 Commit 元数据，工具与归档中构建脚本字节一致。
 不接受没有 commit 元数据的 ZIP/普通压缩包，不猜测版本；SHA-256 来自经独立
@@ -65,8 +67,7 @@ V1.0 不上架官方应用商店，不以取得开发者证书为单独目标。
 
 该命令请求 fnpack 签名，不保证验签成功。未知签名归档成员将被拒绝，
 须依据真实受支持格式评审后再适配，不降低完整性校验。真实签名及无签名
-正式手动安装政策仍待验收；若未能确认受支持正式交付方式，不得发布。
-发布、生产部署及开启写门禁需要独立批准。
+正式手动安装政策由目标 fnOS 决定；不具备公开分发条件的 FPK 仅限符合厂商要求的本地使用。GitHub 源码发布与 FPK 公开分发独立。生产部署及开启写门禁须由设备管理员授权。
 
 ## 2. 手动安装及生命周期
 

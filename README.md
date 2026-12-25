@@ -2,7 +2,7 @@
 
 ![Agent Access Manager](adapters/fnos/ICON_256.PNG)
 
-Agent Access Manager（AAM）是面向 AI 助手的访问管理工具。V1.0 提供 **飞牛 fnOS + Codex Mobile** 适配，支持获取登录地址、打开聊天页面、复制当前访问口令及设备授权管理。
+Agent Access Manager（AAM）是面向 Linux/NAS 平台的独立开源 Agent 访问管理工具。V1.0 的首个适配平台为 **飞牛 fnOS + Codex Mobile**，支持获取登录地址、打开聊天页面、复制当前访问口令及设备授权管理。
 
 项目希望通过独立适配器逐步支持其他操作系统和 AI 服务；**目前没有实现跨平台通用服务或多模型切换**。
 
@@ -40,12 +40,12 @@ Agent Access Manager（AAM）是面向 AI 助手的访问管理工具。V1.0 提
 
 源码构建须提供明确的环境要求、依赖清单、构建命令和必要的固定版本与补丁指纹；完整构建不依赖开发者个人电脑、私有文件、私有服务、专属账号或未公开脚本。Release 候选包与自主构建包使用同一套业务源码和构建逻辑，生产包及隔离测试包共用构建入口，通过明确的构建参数区分，保留一致的安全约束。所有必要源码、补丁和构建脚本纳入版本管理并遵守依赖许可证。
 
-两种交付路径使用同一版本的业务源码及构建逻辑，支持完整 Git 源码归档构建。正式安装包须满足厂商支持的分发及手动安装条件。`UNSIGNED-TEST` 仅适用于本地调试。历史包装验收门禁见 [P4.2 本地验收清单](docs/P4_2_ACCEPTANCE.md)。
+两种交付路径使用同一版本的业务源码及构建逻辑，支持完整 Git 源码归档构建。正式安装包须满足厂商支持的分发及手动安装条件。V1.0.2 发布完整源码和源码构建指南；若当前 FPK 仅允许本地调试，则由用户在自己管理的设备上构建和使用，Release 不上传该 FPK。历史包装验收门禁见 [P4.2 本地验收清单](docs/P4_2_ACCEPTANCE.md)。
 
-- 发布时提供 FPK、SHA-256 校验文件（`SHA256SUMS`）、对应源码版本及构建方法，明确依赖、上游补丁兼容版本和构建指纹；安装前核验安装包完整性。
+- 发布时提供源码归档、SHA-256 校验文件、对应源码版本及构建方法；具备公开分发条件时同时提供 FPK 及对应部署附件。安装前核验安装包完整性。
 - 支持手动安装、升级、卸载和回退，保留用户原有配置及授权数据；安装、升级和回退均不得默认开启生产设备审批写门禁。
 - V1.0 不计划上架飞牛官方应用商店，不开发商店上架、审核或在线发布流程，不增加自动在线升级机制。
-- 不将取得飞牛官方开发者证书作为独立交付目标。必要的签名和验签要求以实际目标 fnOS 版本支持的手动安装政策及实机验收结果为准，不绕过 fnOS 自身安装安全机制；未满足要求的候选包不得作为正式可安装包发布。
+- V1.0 不申请飞牛官方开发者证书。源码发布独立于 FPK 签名及公开分发条件。安装包遵循实际目标 fnOS 支持的手动安装及验签政策。
 
 详细构建、签名与安装步骤见 [安装指南](docs/INSTALLATION.md)。版本变化见 [CHANGELOG](CHANGELOG.md)。
 
@@ -70,7 +70,7 @@ tests/                  隔离的功能与权限检查
 
 当前适配器依赖 fnOS 应用网关、Python 3.9+、Linux Unix socket 和已部署的 Codex Mobile。可选修复功能还依赖 OpenSSL、systemd、Docker nginx 及管理员自有的签发材料。
 
-请先阅读 [安装指南](docs/INSTALLATION.md)、[部署说明](docs/DEPLOYMENT.md)、[生产设备审批启用指南](docs/PRODUCTION_DEVICE_APPROVAL.md)、[升级与回退](docs/UPGRADE_ROLLBACK.md) 和 [故障排查](docs/TROUBLESHOOTING.md)，按实际环境填写 `deploy/settings.env.example`。用户需独立部署 Codex Mobile 并配置相应凭据。
+请先阅读 [安装指南](docs/INSTALLATION.md)、[部署说明](docs/DEPLOYMENT.md)、[私有 CA 与 IPv6 HTTPS](docs/PRIVATE_CA_IPV6.md)、[生产设备审批启用指南](docs/PRODUCTION_DEVICE_APPROVAL.md)、[升级与回退](docs/UPGRADE_ROLLBACK.md) 和 [故障排查](docs/TROUBLESHOOTING.md)，按实际环境填写 `deploy/settings.env.example`。用户需独立部署 Codex Mobile 并配置相应凭据。
 
 部署完成后，以指定飞牛管理员登录 HTTPS 桌面，打开 **Agent Access Manager**。
 
