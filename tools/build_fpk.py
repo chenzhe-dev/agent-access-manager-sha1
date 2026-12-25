@@ -25,7 +25,7 @@ FILES = {
     **{name: name for name in ('manifest', 'ICON.PNG', 'ICON_256.PNG', 'config/privilege', 'config/resource')},
     **{'cmd/'+name: 'cmd/'+name for name in CALLBACKS},
     **{'app/'+name: name for name in ('ui/config', 'ui/images/icon_64.png', 'ui/images/icon_128.png',
-        'ui/images/icon_256.png', 'server/server.py', 'server/linkprobe.py', 'server/launch.py', 'server/index.html',
+        'ui/images/icon_256.png', 'server/server.py', 'server/linkprobe.py', 'server/launch.py', 'server/production_gate.py', 'server/index.html',
         *('server/device-ui/'+name+'.mjs' for name in ('api', 'model', 'view', 'controller')))},
 }
 

@@ -97,6 +97,7 @@ settings 文件，再启动。无 CA 时页面仍可启动，地址检查失败�
 | 源 | 目标 |
 |---|---|
 | adapters/fnos/device/device-service.py、device-query.mjs | /usr/local/libexec/agent-access-manager/ |
+| adapters/fnos/server/production_gate.py（同一构建的 deployment/helpers/production_gate.py） | /usr/local/libexec/agent-access-manager/ |
 | adapters/fnos/server/token-server.py | /usr/local/libexec/agent-access-manager/ |
 | deploy/systemd/codex-mobile-link-device.*、codex-mobile-link-token.* | /etc/systemd/system/ |
 | deploy/settings.env.example（人工填写） | /etc/agent-access-manager/settings.env |
@@ -122,8 +123,15 @@ helper 异常退出由 systemd 恢复，不自动重发修改请求。root 修�
 
 ## 4. 设备审批启用边界
 
-FPK launcher 不执行 settings shell 代码，根路径须可信；强制 HTTP 写门禁 0。
+FPK launcher 不执行 settings shell 代码，根路径须可信；仍强制
+TEST_WRITES=0。production 构建在 HTTP 和 helper 均不使用 TEST_WRITES
+作为写授权；默认 root 运行期生产授权文件缺失，保持 0/0 只读。
 helper 默认 legacy、TEST_WRITES=0。固定补丁后的服务可选择 patched mode
-进行只读查询（审核 root unit/drop-in，gate 为 0）；独立隔离功能验收可复用 P4.1
-专用测试入口，不修改正式 FPK gate、不接触生产。生产写操作须另行批准。
-旧版继续走 legacy 查询；指纹不符明确不可用。安装、升级及回退不开启写。
+进行只读查询（审核 root unit/drop-in，授权文件缺失）；独立隔离功能验收
+使用 isolated-test 业务夹具，保持既有隔离开关，不接触生产。
+旧版继续走 legacy 查询；指纹不符明确不可用。安装、升级及回退不得开启写。
+
+生产写授权的正式配置、TLS/Origin 证据要求、双门准备、关闭与状态查询见
+[生产设备审批启用指南](PRODUCTION_DEVICE_APPROVAL.md)。
+本轮开发不代表已批准生产启用。须先在独立 fnOS 实例验收 production
+构建代码路径，随后由用户单独批准实际生产变更。

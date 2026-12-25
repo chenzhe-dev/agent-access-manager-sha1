@@ -117,7 +117,7 @@ test('patched real gateway: management and CLI state, live approval, deny, revok
     // Actual service adapter, imported in an isolated child as the same user.
     // Systemd/outer UID and HTTP transport are separate acceptance checks.
     const callHelper = (body, enabled = true) => new Promise((resolve,reject) => {
-      const code = 'import importlib.util,json,os,sys; spec=importlib.util.spec_from_file_location("device_service",sys.argv[1]); m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.ROOT=sys.argv[2];m.DATA=sys.argv[3];print(json.dumps(m.dispatch(json.loads(sys.argv[4]))))';
+      const code = 'import importlib.util,json,os,sys; sys.path.insert(0,os.path.join(os.path.dirname(sys.argv[1]),"../server")); spec=importlib.util.spec_from_file_location("device_service",sys.argv[1]); m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.production_gate.PROFILE="isolated-test";m.ROOT=sys.argv[2];m.DATA=sys.argv[3];print(json.dumps(m.dispatch(json.loads(sys.argv[4]))))';
       execFile('/usr/bin/python3',['-I','-c',code,helper,root,f.data,JSON.stringify(body)],{
         env:{PATH:process.env.PATH,AAM_DEVICE_ADMIN_MODE:'patched',AAM_DEVICE_ADMIN_TEST_WRITES:enabled?'1':'0'},timeout:10000,
       },(err,stdout)=>{if(err)reject(err);else try{resolve(JSON.parse(stdout));}catch(e){reject(e);}});

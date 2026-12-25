@@ -36,6 +36,9 @@ def post(headers=HEADERS, body=None, action='approve'):
 
 class DeviceGatewayTests(unittest.TestCase):
     def setUp(self):
+        profile=patch.object(app.production_gate,'PROFILE','isolated-test')
+        profile.start()
+        self.addCleanup(profile.stop)
         self.env = patch.dict('os.environ', {'AAM_ADMIN_UID': '1000', 'AAM_DEVICE_ADMIN_ORIGIN': ORIGIN})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -152,6 +155,11 @@ class DeviceGatewayTests(unittest.TestCase):
 
 
 class DeviceHelperTests(unittest.TestCase):
+    def setUp(self):
+        profile=patch.object(HELPER.production_gate,'PROFILE','isolated-test')
+        profile.start()
+        self.addCleanup(profile.stop)
+
     def test_query_uses_fixed_argv_and_sanitized_environment(self):
         result = subprocess.CompletedProcess([], 0, json.dumps({
             'revision': REV, 'pending': [RECORD], 'authorized': []}).encode())

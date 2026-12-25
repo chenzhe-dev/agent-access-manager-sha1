@@ -20,7 +20,9 @@ never let a browser supply them. All responses are no-store.
 | POST | /deny | Deny a pending device only |
 | POST | /revoke | Revoke an authorized device only |
 
-Write requests require exact root-managed HTTPS `AAM_DEVICE_ADMIN_ORIGIN`,
+Production write requests require the exact HTTPS origin in the root-managed
+runtime authorization described in [production enablement](PRODUCTION_DEVICE_APPROVAL.md)
+(the isolated test fixture continues to use `AAM_DEVICE_ADMIN_ORIGIN`),
 one matching Origin, `Sec-Fetch-Site: same-origin`,
 `X-AAM-Device-Action: 1`, one `Content-Type: application/json` and
 one Content-Length (1–1024 bytes); no Transfer-Encoding, CORS or duplicate
@@ -75,29 +77,46 @@ A failed query is not a permission list with zero devices.
 
 ## Gate and adapter
 
-Default `AAM_DEVICE_ADMIN_MODE=legacy` and
-`AAM_DEVICE_ADMIN_TEST_WRITES=0` keep all writes disabled. In an isolated
-test only, select patched mode and set `AAM_DEVICE_ADMIN_TEST_WRITES=1`
-on **both** the AAM HTTP gateway and the trusted helper. The helper verifies
-the pinned patched file hashes, data directory 0700 owner, socket 0600
-owner and kernel peer UID; it first checks the live protocol and capability
-list, then submits the exact revision and ref. The gateway independently
-masks write capabilities and refuses to send writes by default.
-The old review query flag allows read-only live query only; it cannot enable
-writes by itself. No fallback to legacy on patched-mode verification failure.
+Default `AAM_DEVICE_ADMIN_MODE=legacy`, `TEST_WRITES=0` and absence of
+`/run/agent-access-manager/device-approval.json` keep all writes disabled.
+Production and isolated-test are distinct compiled build profiles: production
+ignores `AAM_DEVICE_ADMIN_TEST_WRITES` as authorization even if set to 1.
+The packaged launcher still forces TEST_WRITES=0. Explicit isolated test
+fixtures may select the isolated profile and use the existing test gates.
 
-The service adapter owns the Codex-specific protocol
-`aam-device-admin/2`; HTTP exposes generic mode and operation DTOs.
-Fixed same-account Unix Socket transport, one bounded JSON line per request;
-only list/approve/deny/revoke. AAM never requests upstream CLI-only raw IDs.
-The non-root gateway performs the final check and mutation synchronously
-under its exclusive writer lock. No direct authorization-file writes from AAM.
+Both HTTP and helper independently validate the root-controlled runtime
+authorization on each operation. Both booleans must be exactly true, the
+approved source Commit/version, file SHA-256, UID, PID, boot and process
+start-time bindings must match; the helper additionally requires patched
+mode, and for a mutation requires the actual outer socket peer PID to be the
+authorized HTTP process in addition to the existing UID check. The HTTP
+gateway checks precise HTTPS Origin, administrator/CSRF headers, normal TLS
+chain and hostname validation before forwarding; it rechecks the same
+authorization immediately before send. The helper rechecks the gate before
+forwarding upstream. No network/TLS is added to the AF_UNIX-only helper.
+The test flag cannot fall back into production authorization.
 
-The test switch is NOT an approved production switch. Real fnOS identity
-forwarding, CSRF, trusted immutable code install path, service accounts,
-socket activation/ownership, fixed patch/runtime version, full integration,
-rollback and written user approval are required for future production
-opening. No production unit or UI is installed in P2.3.
+Read-only remains available when approval is missing, expires, or fails
+validation (assuming the existing query path is healthy). The authorized
+origin must match the browser header exactly; absent/invalid origin or
+identity is HTTP 403. A valid request whose gate/TLS checks prevent forwarding
+returns mutation_disabled/not_executed (503); no automatic retry. GET masks
+write capabilities unless both gates and HTTPS verification pass.
+Root status reports configuration and binding validity, not proof of remote
+gateway behavior. Revocation of the gate prevents new operations; a request
+already forwarded may complete and must be reconciled by GET. There is no
+API that changes production authorization from the UI.
+
+The helper verifies pinned patched file hashes, data directory 0700 owner,
+socket 0600 owner and kernel peer UID; it first checks the live protocol and
+revision/state, then submits the exact revision and ref. The old review query
+flag permits read-only live query only; no fallback to legacy after patched
+verification failure. Adapter protocol `aam-device-admin/2` and DTOs remain
+unchanged; no direct authorization-file write from AAM.
+
+Actual deployment, enablement, TLS/origin evidence and lifecycle rollback
+are governed by [production enablement](PRODUCTION_DEVICE_APPROVAL.md).
+Real fnOS/AF_UNIX acceptance and written user approval remain mandatory.
 
 ## P3 管理界面调用约定
 

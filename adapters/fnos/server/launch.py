@@ -1,4 +1,4 @@
-"""Start the packaged gateway with root-owned non-secret settings and writes disabled."""
+"""Start the packaged gateway with root-owned settings; TEST_WRITES remains disabled in packaged apps."""
 import os
 from pathlib import Path
 import re

@@ -27,6 +27,14 @@ lockfile SHA），同样输出重复运行无改动；不同输出拒绝覆盖�
 
 ## 升级操作及回退（待授权，先隔离）
 
+生产写门禁必须在任何升级、回退、卸载及服务重启之前关闭：
+见 [关闭及状态查询](PRODUCTION_DEVICE_APPROVAL.md)。删除
+/run/agent-access-manager/device-approval.json 后验证三项写能力均为 false，
+不要把此运行期授权纳入备份或恢复。新机制授权绑定本次 boot、HTTP/helper PID
+和 start time、源码版本及内容指纹；任一重启、重新安装或文件变化均拒绝写。
+不自动重新授权；升级/回退完成后先验收只读，再等待独立批准。旧版本不认识
+生产授权文件，仍不得使用 TEST_WRITES (必须为 0) 开启生产操作。
+
 P4.2.1 增加固定 profile 及对应独立 helper bundle。升级和回退须使用同 profile
 的 FPK、匹配的 deployment/SHA256SUMS 及源码 provenance；生产与隔离资源不可互换。
 隔离按 [固定隔离构建约束](P4_2_ISOLATED.md) 核对实际 app ID、账号/组、路径、

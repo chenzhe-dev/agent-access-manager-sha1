@@ -14,6 +14,9 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlsplit
 
 from linkprobe import PORT, public_addresses, websocket_ready
+import production_gate
+
+LOADED_GATE_CODE_SHA256 = production_gate.digest(Path(__file__).read_bytes())
 
 BASE = '/app/codex-mobile-link'
 HERE = Path(__file__).resolve().parent
@@ -48,11 +51,31 @@ def device_hex(value):
     return isinstance(value, str) and re.fullmatch('[0-9a-f]{64}', value) is not None
 
 
-def device_request(request):
+def production_http_config():
+    return production_gate.authorization('http', __file__, LOADED_GATE_CODE_SHA256)
+
+
+def http_write_gate(origin=None, mutation=False):
+    if production_gate.PROFILE == 'isolated-test':
+        return os.environ.get('AAM_DEVICE_ADMIN_TEST_WRITES') == '1'
+    cfg = production_http_config()
+    return (production_gate.both_enabled(cfg)
+            and (not mutation or origin == cfg['origin'])
+            and production_gate.tls_valid(cfg))
+
+
+def device_request(request, origin=None):
     mutation = request['action'] != 'list'
     sent = False
-    if mutation and os.environ.get('AAM_DEVICE_ADMIN_TEST_WRITES') != '1':
-        return device_error('mutation_disabled', 'not_executed')
+    cfg_at_send = None
+    if mutation:
+        if production_gate.PROFILE == 'production':
+            cfg_at_send = production_http_config()
+            if (not production_gate.both_enabled(cfg_at_send) or origin != cfg_at_send['origin']
+                    or not production_gate.tls_valid(cfg_at_send)):
+                return device_error('mutation_disabled', 'not_executed')
+        elif not http_write_gate(origin, mutation=True):
+            return device_error('mutation_disabled', 'not_executed')
     def unavailable(code='helper_unavailable'):
         if mutation and sent:
             return {'ok': False, 'error': code, 'outcome': 'unknown', 'persistence': 'unknown',
@@ -62,6 +85,10 @@ def device_request(request):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
             conn.settimeout(5)
             conn.connect(DEVICE_SOCKET)
+            if mutation and production_gate.PROFILE == 'production':
+                cfg = production_http_config()
+                if cfg != cfg_at_send:
+                    return device_error('mutation_disabled','not_executed')
             sent = True
             conn.sendall(json.dumps(request, separators=(',', ':')).encode() + b'\n')
             with conn.makefile('rb') as stream:
@@ -106,7 +133,7 @@ def device_request(request):
                 or (live and result['push'] not in ('confirmed', 'pending'))
                 or type(result['observedAt']) is not int):
             return unavailable()
-        if os.environ.get('AAM_DEVICE_ADMIN_TEST_WRITES') != '1':
+        if caps == writable and not http_write_gate():
             result['capabilities'] = readonly
         seen = set()
         for state in ('pending', 'authorized'):
@@ -137,7 +164,13 @@ def device_path(path):
 def device_origin(headers):
     # Root-managed exact external HTTPS origin; never use request Host or
     # forwarded headers for authorization. Missing configuration fails closed.
-    origin = os.environ.get('AAM_DEVICE_ADMIN_ORIGIN', '')
+    if production_gate.PROFILE == 'isolated-test':
+        origin = os.environ.get('AAM_DEVICE_ADMIN_ORIGIN', '')
+    else:
+        cfg = production_http_config()
+        if cfg is None:
+            return False
+        origin = cfg['origin']
     try:
         url = urlsplit(origin)
         if (url.scheme != 'https' or not url.hostname or url.username is not None
@@ -225,7 +258,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('invalid fields')
         except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
             return self.device_respond(device_error('invalid_request'))
-        self.device_respond(device_request({'action': action, **payload}))
+        request = {'action': action, **payload}
+        if production_gate.PROFILE == 'production':
+            self.device_respond(device_request(request, origin=self.headers.get('Origin')))
+        else:
+            self.device_respond(device_request(request))
 
     def do_POST(self):
         path = device_path(self.path)

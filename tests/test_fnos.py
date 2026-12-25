@@ -6,12 +6,16 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import sys
 import types
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / 'adapters/fnos/server'
+sys.path.insert(0,str(SERVER))
+# Load shared policy before the linkprobe sys.modules fixture restores modules.
+import production_gate
 
 
 def load(name, path):

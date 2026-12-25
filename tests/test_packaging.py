@@ -194,6 +194,12 @@ class P421Packaging(unittest.TestCase):
             self.assertIn("env['AAM_DEVICE_ADMIN_TEST_WRITES']='0'",(iso/'app/server/launch.py').read_text())
             self.assertIn('isolated package path alias',(iso/'cmd/main').read_text())
             build_profiles.stage_deployment(ROOT,d/'deployment',p)
+            build_profiles.stage_deployment(ROOT,d/'prod-deployment',one['build_profile'])
+            for package,bundle,mode in ((prod,d/'prod-deployment','production'),
+                                         (iso,d/'deployment','isolated-test')):
+                policy=package/'app/server/production_gate.py'
+                self.assertIn("PROFILE = '"+mode+"'",policy.read_text())
+                self.assertEqual(policy.read_bytes(),(bundle/'helpers/production_gate.py').read_bytes())
             unit=(d/'deployment/systemd/aam-isolated-test-device.service').read_text()
             self.assertIn('User=aam-iso-codex',unit)
             self.assertIn('AAM_DEVICE_ADMIN_TEST_WRITES=0',unit)

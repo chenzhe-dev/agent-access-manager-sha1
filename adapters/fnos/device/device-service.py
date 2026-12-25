@@ -12,6 +12,9 @@ import struct
 import stat
 import subprocess
 import time
+import production_gate
+
+LOADED_GATE_CODE_SHA256 = production_gate.digest(Path(__file__).read_bytes())
 
 HERE = Path(__file__).resolve().parent
 NODE = '/vol1/@appcenter/nodejs_v24/bin/node'
@@ -110,9 +113,15 @@ def patched_mode():
     return os.environ.get('AAM_DEVICE_ADMIN_MODE') == 'patched' or os.environ.get('AAM_DEVICE_ADMIN_REVIEW_QUERY') == '1'
 
 
-def write_gate():
-    # Isolated acceptance only. Production opening requires a separate reviewed deployment.
-    return os.environ.get('AAM_DEVICE_ADMIN_MODE') == 'patched' and os.environ.get('AAM_DEVICE_ADMIN_TEST_WRITES') == '1'
+def write_gate(peer_pid=None, mutation=False):
+    if os.environ.get('AAM_DEVICE_ADMIN_MODE') != 'patched':
+        return False
+    if production_gate.PROFILE == 'isolated-test':
+        return os.environ.get('AAM_DEVICE_ADMIN_TEST_WRITES') == '1'
+    if mutation and peer_pid is None:
+        return False
+    cfg = production_gate.authorization('helper', __file__, LOADED_GATE_CODE_SHA256, peer_pid=peer_pid)
+    return production_gate.both_enabled(cfg)
 
 
 def verify_patched():
@@ -128,11 +137,13 @@ def uncertain(code):
             'runtime': 'unknown', 'push': 'unknown'}
 
 
-def live_request(request):
+def live_request(request, peer_pid=None):
     mutation = request['action'] != 'list'
     sent = False
     if not verify_patched():
         return error('upstream_version_mismatch')
+    if mutation and production_gate.PROFILE == 'production' and not write_gate(peer_pid, mutation=True):
+        return error('mutation_disabled','not_executed')
     try:
         path = DATA + '/device-admin.sock'
         parent = os.lstat(DATA)
@@ -146,6 +157,8 @@ def live_request(request):
             _, uid, _ = struct.unpack('3i', conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
             if uid != os.getuid():
                 return error('state_unavailable')
+            if mutation and production_gate.PROFILE == 'production' and not write_gate(peer_pid, mutation=True):
+                return error('mutation_disabled','not_executed')
             sent = True
             conn.sendall(json.dumps(request, separators=(',', ':')).encode() + b'\n')
             with conn.makefile('rb') as stream:
@@ -197,7 +210,7 @@ def current_query():
     return query_live() if patched_mode() else query()
 
 
-def dispatch(request):
+def dispatch(request, peer_pid=None):
     if not isinstance(request, dict):
         return error('invalid_request')
     action = request.get('action')
@@ -212,9 +225,11 @@ def dispatch(request):
     targets = result['authorized' if action == 'revoke' else 'pending']
     if result['revision'] != request['revision'] or not any(row['ref'] == request['ref'] for row in targets):
         return error('state_conflict')
-    if not patched_mode() or not write_gate() or result['capabilities'].get(action) is not True:
+    if not patched_mode() or not write_gate(peer_pid, mutation=True) or result['capabilities'].get(action) is not True:
         return error('mutation_disabled', 'not_executed')
     # Upstream repeats the revision/state check in the only writer. Never retry.
+    if production_gate.PROFILE == 'production':
+        return live_request(request, peer_pid=peer_pid)
     return live_request(request)
 
 
@@ -231,7 +246,7 @@ class Handler(socketserver.StreamRequestHandler):
                 result = error('invalid_request')
             else:
                 try:
-                    result = dispatch(decode(line))
+                    result = dispatch(decode(line), peer_pid=pid)
                 except (ValueError, TypeError, UnicodeError, RecursionError):
                     result = error('invalid_request')
             self.wfile.write(json.dumps(result, separators=(',', ':')).encode() + b'\n')

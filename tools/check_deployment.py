@@ -12,6 +12,7 @@ HELPERS = (
     '/usr/local/libexec/agent-access-manager/device-service.py',
     '/usr/local/libexec/agent-access-manager/device-query.mjs',
     '/usr/local/libexec/agent-access-manager/token-server.py',
+    '/usr/local/libexec/agent-access-manager/production_gate.py',
 )
 REPAIR = ('/usr/local/libexec/codex-mobile-link/repair.py',
           '/usr/local/libexec/codex-mobile-link/linkprobe.py')
@@ -36,6 +37,7 @@ EXPECTED = {
     HELPERS[0]:'adapters/fnos/device/device-service.py',
     HELPERS[1]:'adapters/fnos/device/device-query.mjs',
     HELPERS[2]:'adapters/fnos/server/token-server.py',
+    HELPERS[3]:'adapters/fnos/server/production_gate.py',
     REPAIR[0]:'adapters/fnos/repair/repair.py',
     REPAIR[1]:'adapters/fnos/server/linkprobe.py',
     **{name:'deploy/systemd/'+Path(name).name for name in UNITS+REPAIR_UNITS},
@@ -72,7 +74,7 @@ def check_isolated(bundle):
             except KeyError:
                 pass
         expected={}
-        for name in ('device-service.py','device-query.mjs','token-server.py','isolation_guard.py'):
+        for name in ('device-service.py','device-query.mjs','token-server.py','production_gate.py','isolation_guard.py'):
             expected[Path(p['helpers'])/name]=bundle/'helpers'/name
         for kind in ('device','token'):
             for suffix in ('service','socket'):

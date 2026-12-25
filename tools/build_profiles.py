@@ -41,7 +41,7 @@ def render(text, p):
         (PRODUCTION['app'], p['app']),
     ):
         text = text.replace(old, new)
-    return text
+    return text.replace("PROFILE = 'production'", "PROFILE = 'isolated-test'")
 
 
 def write_text(path, text, mode=0o644):
@@ -137,7 +137,8 @@ AAM_ISOLATION
 def stage_isolated(package, p):
     for path in (package/'manifest', package/'app/ui/config',
                  package/'app/server/server.py', package/'app/server/index.html',
-                 package/'app/server/device-ui/api.mjs', package/'app/server/launch.py'):
+                 package/'app/server/device-ui/api.mjs', package/'app/server/launch.py',
+                 package/'app/server/production_gate.py'):
         text = render(path.read_text(),p)
         if path.name == 'launch.py':
             text = text.replace('import sys\n', 'import sys\nfrom isolation_guard import identities, path_check\n')
@@ -184,6 +185,7 @@ def stage_deployment(root, dest, p):
         'device-service.py':'adapters/fnos/device/device-service.py',
         'device-query.mjs':'adapters/fnos/device/device-query.mjs',
         'token-server.py':'adapters/fnos/server/token-server.py',
+        'production_gate.py':'adapters/fnos/server/production_gate.py',
     }
     for name, source in inputs.items():
         text=render((root/source).read_text(),p)
@@ -198,7 +200,7 @@ def stage_deployment(root, dest, p):
                               "Path('/srv/aam-isolated-test/codex-mobile/codex.config.json')")
             text=text.replace("            token = json.loads", "            token_check()\n            token = json.loads")
             text=text.replace('def main():\n','def main():\n    token_check()\n')
-        if p['profile']=='isolated-test' and name.endswith('.py'):
+        if p['profile']=='isolated-test' and name in ('token-server.py','device-service.py'):
             if ('/home/nas-codex/codex-mobile' in text or
                     "pwd.getpwnam('codex-mobile-link')" in text or
                     'from isolation_guard import ' not in text):
