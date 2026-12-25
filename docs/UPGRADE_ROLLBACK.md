@@ -27,6 +27,13 @@ lockfile SHA），同样输出重复运行无改动；不同输出拒绝覆盖�
 
 ## 升级操作及回退（待授权，先隔离）
 
+P4.2.1 增加固定 profile 及对应独立 helper bundle。升级和回退须使用同 profile
+的 FPK、匹配的 deployment/SHA256SUMS 及源码 provenance；生产与隔离资源不可互换。
+隔离按 [固定隔离构建约束](P4_2_ISOLATED.md) 核对实际 app ID、账号/组、路径、
+挂载、unit 及 Socket，遇符号链接、资源冲突或旧版无可信 profile 证据即停下评审。
+helper 按对应生成目录安装，勿手工替换文本或使用其他 profile 的单元。
+
+
 1. 确认目标实例、版本、签名、FPK SHA、已安装版本、账号、卷、有效 unit、
    gate 0、维护窗口。旧包、helper/配置、原始上游及变更文件备份至 root 私有目录。
    授权数据备份加密或仅服务账号/管理员可读，记录时间点，不上传仓库。

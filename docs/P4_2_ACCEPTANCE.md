@@ -11,7 +11,9 @@
 
 | 项目 | 操作与通过条件 |
 |---|---|
-| 正式构建 | 两次比较 staging 文件及模式；fnpack 原始 FPK 内全部 cmd 0755，校验 SHA256SUMS、build-info、签名/版本及包身份 |
+| 正式构建 | production/isolated-test 各两次比较 staging 文件及模式；真实 fnpack 1.3.3 原始 FPK 内全部 cmd 0755，根 LICENSE、内层 LICENSE/NOTICE 原字节保留；校验 SHA256SUMS、build-info、签名/版本、完整 manifest 元数据和载荷 checksum |
+| 隔离配置 | 同一构建入口生成固定独立 app ID、账号/组、网关、Socket、units、配置、上游与数据目录；按 [隔离构建约束](P4_2_ISOLATED.md) 验证真实路径/挂载/UID/GID，无生产资源冲突；符号链接、别名、生产路径或跨 profile 安装/回退均拒绝。 |
+| 实际产物 manifest | 对比 staging 与真实 FPK 全部字段，fnpack 1.3.3 重排及生成实际 app.tgz MD5 checksum 可接受；任何其他字段差异、缺失、重复、未知字段、载荷或权限篡改必须拒绝；记录最终 manifest SHA-256。 |
 | 安装失败 | 缺依赖、非法 settings、缺 payload、占用 Socket；应用中心失败或明确未就绪，不影响外部授权；核查残留 PID/Socket/事务后仅清理测试文件 |
 | 生命周期 | 首装/重复启动/停止/配置/原位升级/卸载、进程异常退出恢复；实际状态与 main status 一致 |
 | helper | root:root 代码、配置、unit 及父目录不可由包与服务账号替换，实际 UID、Socket 0660/0600、继承 FD、drop-in、指纹；不输出秘密 |
@@ -53,3 +55,17 @@
 - 当前环境无 fnpack 1.3.3、签名证书及 fnOS，未构建实际 FPK 或执行安装/升级。
   真实 IPv6、Docker/nginx 重载、fnOS iframe 登录失效/unknown、移动 PWA、
   数据降级回退未实测，仍在本地清单。仅设备类型缺失信息提示改善，无名称伪造。
+
+## P4.2.1 阻断修复后的复验事项（待真实 fnOS）
+
+- 失败基线及现场报告见 [脱敏归档](reports/P4_2_LOCAL_ACCEPTANCE_REPORT.md)，
+  根因、证据和云端修复情况见 [修复说明](P4_2_1_PACKAGING.md)。
+- 以新评审 Commit、真实 fnpack 1.3.3 按安装指南重新构建，不使用历史失败包。
+  真正验证 fnpack 保留内层许可证，以及 checksum 与 app.tgz 的实际生成规则；
+  签名格式与手动安装政策仍需确认。
+- 独立 fnOS 首装/升级/停止/卸载/回退，检查两种 profile 的默认 gate 0/0、
+  确认隔离 helper 与生产账号、unit、目录、Socket 不冲突，实际运行态不可访问
+  生产数据；任何平台符号链接/挂载映射导致的拒绝先评审，不放松校验。
+- 隔离 profile 不使用 root repair；另用 P4.1 独立 nginx/CA 修复测试链核验
+  原功能，绝不触发生产 repair。继续原有真实网关、iframe、PWA、IPv6、
+  数据升级回退等清单。不能以结构夹具冒充真实 fnpack 或应用中心验收。

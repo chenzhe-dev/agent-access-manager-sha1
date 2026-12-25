@@ -2,6 +2,9 @@
 import argparse
 import hashlib
 import os
+import pwd
+import grp
+import json
 from pathlib import Path
 import stat
 
@@ -44,10 +47,61 @@ def same_bytes(path, source):
     except OSError:
         return False
 
+def check_isolated(bundle):
+    """Read-only comparison of generated bundle with intended isolated install."""
+    from build_profiles import profile
+    p=profile('isolated-test')
+    try:
+        if json.loads((bundle/'profile.json').read_text()) != p:
+            raise ValueError('bundle profile mismatch')
+        app=pwd.getpwnam(p['app']).pw_uid
+        service=pwd.getpwnam(p['account']).pw_uid
+        group=grp.getgrnam(p['package_group']).gr_gid
+        forbidden={0}
+        for name in ('codex-mobile-link','nas-codex'):
+            try:
+                forbidden.add(pwd.getpwnam(name).pw_uid)
+            except KeyError:
+                pass
+        if app==service or app in forbidden or service in forbidden or group==0:
+            raise ValueError('isolated account collision')
+        for name in ('codex-mobile-link','nas-codex'):
+            try:
+                if group==grp.getgrnam(name).gr_gid:
+                    raise ValueError('isolated group collision')
+            except KeyError:
+                pass
+        expected={}
+        for name in ('device-service.py','device-query.mjs','token-server.py','isolation_guard.py'):
+            expected[Path(p['helpers'])/name]=bundle/'helpers'/name
+        for kind in ('device','token'):
+            for suffix in ('service','socket'):
+                name=p['app']+'-'+kind+'.'+suffix
+                expected[Path('/etc/systemd/system')/name]=bundle/'systemd'/name
+        for target,source in expected.items():
+            if not check(target) or not same_bytes(target,source):
+                print('FAIL',target)
+                return False
+        for name in ('settings.env','ca.cer'):
+            if not check(Path(p['settings'])/name):
+                print('FAIL isolated settings or CA')
+                return False
+        print('OK isolated static deployment files and UID/GID separation')
+        return True
+    except (OSError,KeyError,ValueError):
+        print('FAIL isolated deployment preflight')
+        return False
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--repair',action='store_true')
+    p.add_argument('--isolated-bundle',type=Path,help='generated isolated deployment directory (read-only check)')
     args=p.parse_args()
+    if args.isolated_bundle:
+        if args.repair:
+            p.error('isolated repair not enabled')
+        return int(not check_isolated(args.isolated_bundle))
     paths=HELPERS+UNITS+('/etc/agent-access-manager/settings.env',)
     if args.repair:
         paths+=REPAIR+REPAIR_UNITS
