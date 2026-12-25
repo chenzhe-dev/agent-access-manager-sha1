@@ -1,5 +1,8 @@
-#!/bin/bash
-
-### This script is called after the user upgrades the application.
-
-exit 0
+#!/bin/sh
+set -eu
+# The platform has installed the payload; fail if it is incomplete.
+test -r "$TRIM_APPDEST/server/launch.py"
+test -r "$TRIM_APPDEST/server/server.py"
+test -r "$TRIM_APPDEST/server/index.html"
+test -r "$TRIM_APPDEST/server/device-ui/controller.mjs"
+test -r "$TRIM_APPDEST/build-info.json"

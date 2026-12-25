@@ -1,33 +1,66 @@
 #!/bin/sh
 set -eu
-# Optional deployment settings, shared with the systemd helpers.
-if test -r /etc/agent-access-manager/settings.env; then
-    set -a
-    . /etc/agent-access-manager/settings.env
-    set +a
-fi
 server="$TRIM_APPDEST/server/server.py"
+launcher="$TRIM_APPDEST/server/launch.py"
 socket="$TRIM_APPDEST/link.sock"
 pidfile="$TRIM_PKGVAR/link.pid"
+# Serialize lifecycle operations; child gets no lock descriptor.
+test -d "$TRIM_PKGVAR" && test -w "$TRIM_PKGVAR" || exit 1
+umask 077
+test ! -L "$TRIM_PKGVAR/lifecycle.lock" && test ! -L "$pidfile" || exit 1
+exec 9>"$TRIM_PKGVAR/lifecycle.lock"
+flock -w 10 9 || exit 1
+
+ready() {
+    test -S "$socket" || return 1
+    /usr/bin/python3 -E -s - "$socket" <<'PYTHON'
+import socket, sys
+try:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(1)
+        s.connect(sys.argv[1])
+        s.sendall(b'GET / HTTP/1.0\r\n\r\n')
+        assert s.recv(64).startswith(b'HTTP/1.0 403')
+except (OSError, AssertionError):
+    sys.exit(1)
+PYTHON
+}
 
 running() {
     test -r "$pidfile" || return 1
     read -r pid < "$pidfile" || return 1
     case "$pid" in ''|*[!0-9]*) return 1 ;; esac
     test -r "/proc/$pid/cmdline" || return 1
-    tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$server"
+    test "$(stat -c %u "/proc/$pid")" = "$(id -u)" || return 1
+    tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$server" || return 1
+    tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$socket"
 }
 
 case "${1:-}" in
     start)
-        if running; then test -S "$socket"; exit; fi
+        if running; then ready; exit; fi
         umask 077
-        /usr/bin/python3 "$server" "$socket" </dev/null >>"$TRIM_PKGVAR/link.log" 2>&1 &
+        test -d "$TRIM_PKGVAR" && test -w "$TRIM_PKGVAR" || exit 1
+        # The server itself verifies a stale socket before replacing it.
+        if test -e "$socket" || test -L "$socket"; then
+            test -S "$socket" && test ! -L "$socket" || exit 1
+        fi
+        /usr/bin/python3 -E -s "$launcher" "$socket" 9>&- </dev/null >/dev/null 2>&1 &
         printf '%s\n' "$!" > "$pidfile"
         for attempt in 1 2 3 4 5; do
             sleep 1
-            if running && test -S "$socket"; then exit 0; fi
+            if running && ready; then exit 0; fi
         done
+        # Only signal our own verified process. Do not delete a foreign socket.
+        if running; then
+            kill -TERM "$pid"
+            for attempt in 1 2 3 4 5; do
+                if ! running; then break; fi
+                sleep 1
+            done
+        fi
+        if ! running; then unlink "$pidfile"; fi
+        echo 'AAM service startup failed; check package status and deployment settings' >&2
         exit 1
         ;;
     stop)

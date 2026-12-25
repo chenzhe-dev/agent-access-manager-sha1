@@ -4,8 +4,11 @@ Description=Codex login address application token reader
 [Service]
 EnvironmentFile=-/etc/agent-access-manager/settings.env
 User=nas-codex
-ExecStart=/usr/bin/python3 /vol1/@appcenter/codex-mobile-link/server/token-server.py
+ExecStart=/usr/bin/python3 /usr/local/libexec/agent-access-manager/token-server.py
 NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0077
+Restart=on-failure
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=read-only

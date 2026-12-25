@@ -21,6 +21,7 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python tools/check_source.py
       - run: node --test tests/device-ui.test.mjs
+      - run: python tools/build_fpk.py --stage-only --output "$RUNNER_TEMP/aam-fpk-stage"
 
   device-ui-browser:
     runs-on: ubuntu-latest

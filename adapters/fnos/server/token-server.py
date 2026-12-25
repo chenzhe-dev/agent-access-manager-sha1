@@ -1,6 +1,8 @@
 import json
 import os
 import socket
+import pwd
+import struct
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -44,10 +46,27 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
+class LocalServer(HTTPServer):
+    def verify_request(self, request, client_address):
+        try:
+            _, uid, _ = struct.unpack('3i', request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i')))
+            return uid == pwd.getpwnam('codex-mobile-link').pw_uid
+        except (OSError, KeyError):
+            return False
+
+    def handle_error(self, request, client_address):
+        # Request data, authorization headers and traceback locals are not logged.
+        pass
+
+
 def main():
-    with HTTPServer(('localhost', 0), Handler, bind_and_activate=False) as server:
+    if os.environ.get('LISTEN_PID') != str(os.getpid()) or os.environ.get('LISTEN_FDS') != '1':
+        raise RuntimeError('expected one systemd socket')
+    with LocalServer(('localhost', 0), Handler, bind_and_activate=False) as server:
         server.socket.close()
         server.socket = socket.socket(fileno=3)
+        if server.socket.family != socket.AF_UNIX or server.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN) != 1:
+            raise RuntimeError('invalid listener')
         server.serve_forever()
 
 

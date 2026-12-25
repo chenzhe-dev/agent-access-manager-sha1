@@ -1,3 +1,4 @@
+import errno
 import http.client
 import json
 import os
@@ -163,7 +164,7 @@ def current_link():
         try:
             if websocket_ready(address, origin):
                 return {'url': f'{origin}/'}
-        except (OSError, http.client.HTTPException):
+        except (OSError, ValueError, http.client.HTTPException):
             continue
     return {'repairable': True, 'error': 'Codex Chat 的 HTTPS 或 WebSocket 尚未就绪。'}
 
@@ -248,7 +249,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(503, b'')
                 else:
                     self.respond(200, body, 'text/plain; charset=utf-8')
-            except (OSError, http.client.HTTPException):
+            except (OSError, ValueError, http.client.HTTPException):
                 self.respond(503, b'')
             finally:
                 connection.close()
@@ -280,11 +281,22 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+class LocalServer(socketserver.UnixStreamServer):
+    def handle_error(self, request, client_address):
+        # Never emit HTTP headers, request bodies or traceback locals.
+        pass
+
+
 def main():
     path = Path(sys.argv[1])
     if path.exists() or path.is_symlink():
         if not stat.S_ISSOCK(path.lstat().st_mode):
             raise RuntimeError('Gateway socket path is already occupied')
+        # Refuse to replace an active or inaccessible listener; only a stale socket.
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+            probe.settimeout(1)
+            if probe.connect_ex(str(path)) != errno.ECONNREFUSED:
+                raise RuntimeError('Gateway socket already in use or inaccessible')
         path.unlink()
 
     def stop(signum, frame):
@@ -292,7 +304,7 @@ def main():
 
     signal.signal(signal.SIGTERM, stop)
     os.umask(0o177)
-    with socketserver.UnixStreamServer(str(path), Handler) as server:
+    with LocalServer(str(path), Handler) as server:
         try:
             server.serve_forever()
         finally:

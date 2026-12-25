@@ -1,0 +1,10 @@
+appname=codex-mobile-link
+version=0.1.0
+display_name=复制 Codex 登录地址
+desc=Agent Access Manager：Codex Mobile 安全访问与设备授权管理
+platform=x86
+source=thirdparty
+maintainer=chenzhe-dev
+maintainer_url=https://github.com/chenzhe-dev/agent-access-manager-sha1
+desktop_uidir=ui
+desktop_applaunchname=codex-mobile-link.Application

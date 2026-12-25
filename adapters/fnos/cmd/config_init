@@ -1,5 +1,4 @@
-#!/bin/bash
-
-### This script is called before the user change environment variables in application setting page.
-
+#!/bin/sh
+set -eu
+# fnOS owns the package transaction; no external helper or upstream mutation here.
 exit 0

@@ -2,7 +2,7 @@
 
 面向 AI 助手的访问管理工具。当前提供 **飞牛 fnOS + Codex Mobile** 适配：在飞牛桌面应用中获取登录地址、打开聊天页面、复制当前访问口令。
 
-项目希望通过独立适配器逐步支持其他操作系统和 AI 服务；**目前没有实现跨平台通用服务、多模型切换或设备审批界面**。
+项目希望通过独立适配器逐步支持其他操作系统和 AI 服务；**目前没有实现跨平台通用服务或多模型切换**。
 
 ## 当前功能
 
@@ -21,7 +21,7 @@
 | fnOS 桌面应用、地址及口令复制 | 已在原部署中运行 |
 | 本机 IPv6 证书与来源白名单修复 | 已实现，依赖现有 TLS、Docker nginx 和 Codex Mobile 部署 |
 | 从本仓库重新安装到全新 fnOS | 需按部署说明配置；尚未完成全新环境端到端验证 |
-| 设备申请审批、授权撤销 | 规划中 |
+| 设备申请审批、授权撤销 | P4.1 隔离实机通过；生产默认只读 |
 | 飞牛系统通知中心提醒 | 尚未接通 |
 | 其他操作系统、其他 AI 服务 | 规划中 |
 
@@ -48,7 +48,7 @@ tests/                  隔离的功能与权限检查
 
 当前适配器依赖 fnOS 应用网关、Python 3.9+、Linux Unix socket 和已部署的 Codex Mobile。可选修复功能还依赖 OpenSSL、systemd、Docker nginx 及管理员自有的签发材料。
 
-请先阅读 [部署说明](docs/DEPLOYMENT.md)，按实际环境填写 `deploy/settings.env.example`。这里不是独立的 Codex 服务安装器，也不会申请或提供模型账号。
+请先阅读 [P4.2 安装指南](docs/INSTALLATION.md)、[部署说明](docs/DEPLOYMENT.md)、[升级与回退](docs/UPGRADE_ROLLBACK.md)、[故障排查](docs/TROUBLESHOOTING.md) 和 [本地验收清单](docs/P4_2_ACCEPTANCE.md)，按实际环境填写 `deploy/settings.env.example`。这里不是独立的 Codex 服务安装器，也不会申请或提供模型账号。
 
 部署完成后，以指定飞牛管理员登录 HTTPS 桌面，打开 **复制 Codex 登录地址**：
 

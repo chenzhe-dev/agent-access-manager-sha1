@@ -1,5 +1,4 @@
-#!/bin/bash
-
-### This script is called after the user uninstalls the application.
-
+#!/bin/sh
+set -eu
+# fnOS owns the package transaction; no external helper or upstream mutation here.
 exit 0

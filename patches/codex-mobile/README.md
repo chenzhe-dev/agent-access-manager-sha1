@@ -84,3 +84,5 @@ gate on production. See design and API docs for deployment prerequisites.
 P3 changes only the upstream waiting-page instruction: use an approved management UI or the running management CLI, not Enter. The revised HTML is pinned by the helper; P2.3 acceptance refers to the previous patch and does not establish P4 acceptance.
 
 P4 must additionally verify the natural Service Worker cache update sequence with the old PWA (no disabling SW during acceptance), native Web/CLI compatibility, and managed waiting-screen instructions.
+
+P4.2: use tools/prepare_upstream.py CHECKOUT OUTPUT from AAM for isolated source-only candidates, pinned tree/fingerprint, idempotence and actual reverse/reapply checks. See [upgrade and rollback](../../docs/UPGRADE_ROLLBACK.md). Never overwrite authorization state.

@@ -185,4 +185,9 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception:
+        # Do not include config contents, command output or request data in logs.
+        print('Repair failed; verify the reviewed certificate/config rollback state')
+        raise SystemExit(1) from None

@@ -1,4 +1,4 @@
-const typeLabel={android:'Android',ios:'iOS',windows:'Windows',mac:'Mac',linux:'Linux',unknown:'未知类型'};
+const typeLabel={android:'Android',ios:'iOS',windows:'Windows',mac:'Mac',linux:'Linux',unknown:'未知类型（上游无可识别信息）'};
 const actions={approve:'批准',deny:'拒绝',revoke:'撤销授权'};
 const resultText={success:'操作已确认完成。',failed:'请求未通过，未执行操作。',not_executed:'操作未执行，请检查当前能力或服务状态。',
   partial:'操作部分完成，请查看各项结果并核对当前列表。不要直接重试。',unknown:'操作结果未知，请核对当前列表，不要直接重试。',

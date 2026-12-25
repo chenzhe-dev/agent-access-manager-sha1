@@ -239,11 +239,17 @@ class Handler(socketserver.StreamRequestHandler):
             return
 
 
+class LocalServer(socketserver.UnixStreamServer):
+    def handle_error(self, request, client_address):
+        # No raw request/response or traceback locals in the journal.
+        pass
+
+
 def main():
     # systemd socket activation; never bind a network socket.
     if os.environ.get('LISTEN_PID') != str(os.getpid()) or os.environ.get('LISTEN_FDS') != '1':
         raise RuntimeError('expected one systemd socket')
-    with socketserver.UnixStreamServer('/unused', Handler, bind_and_activate=False) as server:
+    with LocalServer('/unused', Handler, bind_and_activate=False) as server:
         server.socket.close()
         server.socket = socket.socket(fileno=3)
         if server.socket.family != socket.AF_UNIX or server.socket.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN) != 1:

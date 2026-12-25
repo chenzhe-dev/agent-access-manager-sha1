@@ -1,5 +1,5 @@
-#!/bin/bash
-
-### This script is called before the user installs the application.
-
-exit 0
+#!/bin/sh
+set -eu
+# Preflight only; no upstream/helper changes.
+test -x /usr/bin/python3
+command -v flock >/dev/null

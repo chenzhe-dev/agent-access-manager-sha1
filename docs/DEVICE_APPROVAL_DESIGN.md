@@ -364,3 +364,7 @@ CI 必须以实际运行结果及截图产物为准；未取得产物前不视�
 - CI 原始产物 ZIP SHA-256：`5f2ebb29c727ed13346650d58a6dbcd353d9517bece8abbbd5212d00cea46773`。
 - 此结果补齐 P3 浏览器/布局测试与截图交付，不替代真实 AF_UNIX、fnOS 网关、
   HTTPS iframe Origin、PWA 缓存自然更新或生产验收；生产写门禁保持关闭。
+
+## P4.2 installation delivery
+
+P4.1 real fnOS gateway/core device checks passed on the preceding base. P4.2 adds a reproducible staging/FPK pipeline, executable callbacks, root-managed helper path preflight and source-only patch preparation. No auth schema or upstream patch change. The packaged launcher forces write gate 0. Local installation, signed FPK and full upgrade/rollback remain pending; see [P4.2 checklist](P4_2_ACCEPTANCE.md).

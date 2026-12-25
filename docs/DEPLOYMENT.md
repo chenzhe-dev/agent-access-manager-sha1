@@ -2,7 +2,7 @@
 
 ## 范围
 
-本仓库导出了当前「复制 Codex 登录地址」应用及其本机辅助服务。不是完整 NAS 配置备份，也不是独立的 Codex Mobile 安装器。首次安装、打包 FPK 及卸载辅助服务的自动化仍需完善；不要把仓库目录直接覆盖到生产环境。
+本仓库导出了当前「复制 Codex 登录地址」应用及其本机辅助服务。不是完整 NAS 配置备份，也不是独立的 Codex Mobile 安装器。P4.2 提供候选构建及分离式辅助服务安装流程，实际正式 FPK 尚待隔离验收；不要把仓库目录直接覆盖到生产环境。
 
 原部署中已验证地址检测、WebSocket 就绪检查、管理员访问控制和口令读取。源码整理后增加了环境配置入口，尚未在全新 fnOS 上完成安装验证。
 
@@ -25,7 +25,7 @@
 | `adapters/fnos/server/linkprobe.py` | 修复目录也需要一份，以便同目录导入（可选） |
 | `deploy/systemd/codex-mobile-link-repair.*` | `/etc/systemd/system/`（可选） |
 
-`manifest` 保留应用标识 `codex-mobile-link` 和桌面名「复制 Codex 登录地址」。导出时移除了旧 FPK 的 checksum；重新打包应由适配的 fnOS 打包工具生成，不能复用旧校验值。仓库目前不提供预构建 FPK。
+`manifest` 保留应用标识 `codex-mobile-link` 和桌面名「复制 Codex 登录地址」。导出时移除了旧 FPK 的 checksum；重新打包应由适配的 fnOS 打包工具生成，不能复用旧校验值。候选构建、签名及本地验收见 [安装指南](INSTALLATION.md)。
 
 `cmd/main` 使用飞牛提供的 `TRIM_APPDEST` 与 `TRIM_PKGVAR`，以应用用户启动页面服务并维护 `link.pid`。不要把该页面服务改为 root 运行。
 
@@ -58,7 +58,7 @@ systemctl daemon-reload
 systemctl enable --now codex-mobile-link-token.socket
 ```
 
-服务由 socket 激活，主应用调用 `/run/codex-mobile-link-token.sock`。模板以 `nas-codex` 运行，以 `codex-mobile-link` 组和 0660 保护 socket。不需要安装已淘汰的独立口令应用。
+服务由 socket 激活，主应用调用 `/run/codex-mobile-link-token.sock`。P4.2 token helper 必须先安装至 /usr/local/libexec/agent-access-manager/token-server.py（不再执行应用目录中的可替换文件）。模板以 `nas-codex` 运行，以 `codex-mobile-link` 组和 0660 保护 socket。不需要安装已淘汰的独立口令应用。
 
 ## 可选修复服务
 
@@ -85,3 +85,5 @@ systemctl enable --now codex-mobile-link-repair.socket
 ## 停用与移除
 
 先通过飞牛停止主应用。卸载前另行停止并禁用手工安装的辅助 socket 和服务，再移除对应 unit、修复脚本及环境配置，执行 `systemctl daemon-reload`。当前包的卸载回调不会自动移除这些 root 服务。不要删除 Codex Mobile 本身的配置、凭据、会话或 TLS 材料，除非确实要卸载该服务。
+
+P4.2 补充：[安装与安全配置](INSTALLATION.md) · [升级及回退](UPGRADE_ROLLBACK.md) · [故障排查](TROUBLESHOOTING.md) · [本地验收](P4_2_ACCEPTANCE.md)。禁止生产写门禁默认启用。

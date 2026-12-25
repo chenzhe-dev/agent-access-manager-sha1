@@ -9,8 +9,9 @@ import ssl
 import subprocess
 
 PORT = int(os.environ.get('AAM_PORT', '3443'))
-CA = ssl.DER_cert_to_PEM_cert(Path(os.environ.get('AAM_CA_FILE', str(Path(__file__).with_name('codex-ca.cer')))).read_bytes())
-TLS = ssl.create_default_context(cadata=CA)
+def tls_context():
+    ca = ssl.DER_cert_to_PEM_cert(Path(os.environ.get('AAM_CA_FILE', str(Path(__file__).with_name('codex-ca.cer')))).read_bytes())
+    return ssl.create_default_context(cadata=ca)
 
 
 def public_addresses():
@@ -36,7 +37,7 @@ def websocket_ready(address, origin):
     accept = base64.b64encode(
         hashlib.sha1((key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()
     ).decode()
-    connection = http.client.HTTPSConnection(address, PORT, timeout=2, context=TLS)
+    connection = http.client.HTTPSConnection(address, PORT, timeout=2, context=tls_context())
     try:
         connection.request('GET', '/socket.io/?EIO=4&transport=websocket', headers={
             'Origin': origin,
