@@ -77,19 +77,22 @@ tests/                  隔离的功能与权限检查
 
 Web Clipboard API 受浏览器、HTTPS 和 iframe 权限影响，页面提供兼容复制尝试；浏览器拒绝时会显示失败提示。
 
-## 本地验证
+## 开发与本地验证
 
-只需要 Python 标准库，无需访问 NAS、调用模型或消耗 API 配额：
-
-```sh
-python -m unittest discover -s tests -v
-```
-
-如果已安装 Node.js，可以额外检查页面脚本：
+日常代码更新实行增量代码级测试：只执行受影响模块的单元测试、代码级集成测试、静态检查及必要的构建检查，不重复运行无关测试。示例：
 
 ```sh
+# 仅在设备审批模块受影响时运行相关测试
+python -m unittest discover -s tests -p 'test_device_approval.py' -v
+# 按需执行源码检查（含 JavaScript 检查时需要 Node.js）
 python tools/check_source.py
 ```
+
+完整回归命令 `python -m unittest discover -s tests -v` 仅在影响范围或独立验收要求需要时执行。代码级测试不访问生产 NAS 或模型 API。
+
+真实 NAS 专项功能、浏览器操作及设备测试默认由用户自行验收；部署由用户决定，本地 Codex 按用户指令协助。每次代码交付提供受影响功能的人工测试清单（步骤、预期结果、异常处理），未执行的实机项目标记为用户待验收或用户确认豁免，不标记为通过。正式发布及敏感操作的安全与验收门禁保持不变。
+
+详见 [开发流程](CONTRIBUTING.md) 和 [项目开发规范](AGENTS.md)。
 
 ## 产品路线图（拟定）
 
