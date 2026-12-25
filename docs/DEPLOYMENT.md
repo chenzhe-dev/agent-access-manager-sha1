@@ -2,7 +2,7 @@
 
 ## 范围
 
-本仓库导出了当前「复制 Codex 登录地址」应用及其本机辅助服务。不是完整 NAS 配置备份，也不是独立的 Codex Mobile 安装器。P4.2 提供候选构建及分离式辅助服务安装流程，实际正式 FPK 尚待隔离验收；不要把仓库目录直接覆盖到生产环境。
+本仓库包含 Agent Access Manager（AAM）应用及其本机辅助服务。应用通过 FPK 安装，外部 helper 按同版本 deployment 附件配置。Codex Mobile 及用户的 NAS 配置需要独立管理。
 
 原部署中已验证地址检测、WebSocket 就绪检查、管理员访问控制和口令读取。源码整理后增加了环境配置入口，尚未在全新 fnOS 上完成安装验证。
 
@@ -25,7 +25,7 @@
 | `adapters/fnos/server/linkprobe.py` | 修复目录也需要一份，以便同目录导入（可选） |
 | `deploy/systemd/codex-mobile-link-repair.*` | `/etc/systemd/system/`（可选） |
 
-`manifest` 保留应用标识 `codex-mobile-link` 和桌面名「复制 Codex 登录地址」。导出时移除了旧 FPK 的 checksum；重新打包应由适配的 fnOS 打包工具生成，不能复用旧校验值。候选构建、签名及本地验收见 [安装指南](INSTALLATION.md)。
+`manifest` 使用产品名称 Agent Access Manager，保留应用标识 `codex-mobile-link`。桌面入口和网关继续使用既有内部标识及路径。FPK checksum 由 fnOS 打包工具生成。构建、签名及安装见 [安装指南](INSTALLATION.md)。
 
 `cmd/main` 使用飞牛提供的 `TRIM_APPDEST` 与 `TRIM_PKGVAR`，以应用用户启动页面服务并维护 `link.pid`。不要把该页面服务改为 root 运行。
 

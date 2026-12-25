@@ -1,7 +1,7 @@
 {
   ".url": {
     "codex-mobile-link.Application": {
-      "title": "复制 Codex 登录地址",
+      "title": "Agent Access Manager",
       "icon": "images/icon_{0}.png",
       "type": "iframe",
       "protocol": "https",

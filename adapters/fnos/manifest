@@ -1,6 +1,6 @@
 appname=codex-mobile-link
-version=0.1.0
-display_name=复制 Codex 登录地址
+version=1.0.2
+display_name=Agent Access Manager
 desc=Agent Access Manager：Codex Mobile 安全访问与设备授权管理
 platform=x86
 source=thirdparty

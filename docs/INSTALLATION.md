@@ -1,10 +1,10 @@
-# P4.2 FPK 安装候选（仅隔离验收）
+# Agent Access Manager 安装与源码构建指南
 
-本阶段没有批准生产安装或写门禁开放。应用中心安装、外部依赖配置、
-设备管理能力启用是三个独立步骤。必须先在独立 fnOS 测试环境验收；
-使用正式标识的包不能与生产同名应用在同一实例并存。
+Agent Access Manager（AAM）V1.0.2 使用 fnOS 应用中心安装 FPK。应用安装、外部依赖和 helper 配置、设备审批写授权分别由管理员管理。
 
-## 1. 构建（P4.2.1）
+## 1. 获取安装包或从源码构建
+
+预编译安装包应来自已正式发布的对应 GitHub Release，并附带 `SHA256SUMS`、`build-info.json`、同版本 `deployment` 附件及源码归档。下载后先校验 FPK 和 deployment 文件，再通过 fnOS 应用中心的手动安装导入。正式分发条件未满足时暂停发布，已审核源码仍可用于本地调试构建。
 
 两种交付渠道共用 `tools/build_fpk.py`：GitHub Releases 下载已验收 FPK，
 或从同版本源码自行构建。要求 Linux、Git（检出/生成源码归档）、Python 3.9+、
@@ -12,7 +12,7 @@
 不得使用未知二进制或仅用其自报哈希证明来源。Node 24、systemd 仅为外部服务依赖。
 无 fnpack 时只能构建 staging，不能宣称有真实 FPK。
 
-    # 生产身份：只用于独立实例的包完整性诊断，不在现有生产 NAS 安装
+    # 生产身份：仅构建 staging，或生成仅限本地调试的未签名包
     python tools/build_fpk.py --profile production --stage-only --output /tmp/aam-prod-stage
     python tools/build_fpk.py --profile production --unsigned-test --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-prod-diagnostic
 
@@ -43,7 +43,7 @@ manifest SHA-256、app.tgz SHA-256、fnpack SHA-256、源码与补丁指纹。
 内容级复现以同版本输入、业务文件、权限、元数据及安全配置一致为准；
 压缩时间戳或签名可能导致 FPK 字节差异，逐包校验 SHA-256，不承诺字节级复现。
 
-候选默认版本 0.1.0，不是 V1.0 发布；只声明 x86，ARM 未验证。
+本版本默认包版本为 1.0.2，只声明 x86，ARM 未验证。
 生产标识仍为 codex-mobile-link，不改变既有生产配置和权限主体。
 隔离标识及独立 helper 开始安装前，先按 [隔离构建与部署约束](P4_2_ISOLATED.md)
 完成路径、账号、数据和 unit 验证；不得把生产标识包安装至同名生产实例。
@@ -53,7 +53,7 @@ manifest SHA-256、app.tgz SHA-256、fnpack SHA-256、源码与补丁指纹。
 V1.0 不上架官方应用商店，不以取得开发者证书为单独目标。实际目标 fnOS
 版本的手动安装/验签政策决定可交付形式。P4.1 只证明本地调试 unsigned
 包曾被接受；P4.2 fnpack --nosign 明确提示仅本地调试、不得分发。
-`--unsigned-test` 产物名称含 UNSIGNED-TEST，仅经批准的隔离验收，
+`--unsigned-test` 产物名称含 UNSIGNED-TEST，仅供受控本地调试，
 **不得作为 GitHub Releases 正式发行包**。诊断失败包不得安装或发布。
 
 若目标政策要求或支持正式签名，管理员应采用厂商支持的证书申请/导入及
@@ -61,16 +61,16 @@ V1.0 不上架官方应用商店，不以取得开发者证书为单独目标。
 按最小权限保存私钥、禁止写入 Git、FPK、日志、命令参数或源归档；构建器仅
 调用已核验 fnpack，不取得或保存证书/私钥。生产签名候选命令：
 
-    python tools/build_fpk.py --profile production --signed --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-signed-candidate
+    python tools/build_fpk.py --profile production --version 1.0.2 --signed --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-signed-candidate
 
 该命令请求 fnpack 签名，不保证验签成功。未知签名归档成员将被拒绝，
 须依据真实受支持格式评审后再适配，不降低完整性校验。真实签名及无签名
 正式手动安装政策仍待验收；若未能确认受支持正式交付方式，不得发布。
 发布、生产部署及开启写门禁需要独立批准。
 
-## 2. 隔离 FPK 安装及生命周期
+## 2. 手动安装及生命周期
 
-通过经批准的独立测试 NAS 应用中心安装隔离候选包；核对安装版本与 checksum。先预配非秘密
+使用满足目标平台签名及手动安装要求的正式 FPK，在应用中心手动导入安装。测试包仅用于独立或明确批准的本地实例。核对安装版本与 checksum。先预配非秘密
 settings 文件，再启动。无 CA 时页面仍可启动，地址检查失败关闭，不降低 TLS 校验。
 检查所有 cmd 回调实际 0755；启动返回成功且真正管理员页面可访问；缺少身份头
 的 Socket 请求返回 403；停止后 PID 不运行、Socket 消失；重复启停；
@@ -88,7 +88,7 @@ settings 文件，再启动。无 CA 时页面仍可启动，地址检查失败�
 账户与数据所有者。使用 [兼容性与升级回退](UPGRADE_ROLLBACK.md)。
 不自动升级 Node.js、安装其他依赖或更改授权记录。
 
-仅管理员在专门批准的隔离维护窗口执行安装。先把已审核提交中必需文件
+仅管理员在批准的维护窗口执行安装。先把同一构建中已审核的 deployment 文件
 复制到管理员控制且全级父目录不可由应用/服务账号写入的 staging。
 用 namei -l 逐层核对路径；目录 root:root 0755、普通代码和 unit root:root 0644，
 配置 root:root 0644（只含非秘密）。不把 root helper 放在应用可替换目录。
