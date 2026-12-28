@@ -1,113 +1,140 @@
-# Agent Access Manager
+<p align="center">
+  <img src="adapters/fnos/ICON_256.PNG" alt="Agent Access Manager logo" width="120">
+</p>
 
-![Agent Access Manager](adapters/fnos/ICON_256.PNG)
+<h1 align="center">Agent Access Manager</h1>
 
-Agent Access Manager（AAM）是面向 Linux/NAS 平台的独立开源 Agent 访问管理工具。V1.0 的首个适配平台为 **飞牛 fnOS + Codex Mobile**，支持获取登录地址、打开聊天页面、复制当前访问口令及设备授权管理。
+<p align="center"><strong>Open-source access management for self-hosted AI agents.</strong></p>
 
-项目希望通过独立适配器逐步支持其他操作系统和 AI 服务；**目前没有实现跨平台通用服务或多模型切换**。
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-## 当前功能
+<p align="center">
+  <a href="https://github.com/chenzhe-dev/agent-access-manager-sha1/releases/latest"><img src="https://img.shields.io/github/v/release/chenzhe-dev/agent-access-manager-sha1?label=release" alt="GitHub Release"></a>
+  <a href="https://github.com/chenzhe-dev/agent-access-manager-sha1/stargazers"><img src="https://img.shields.io/github/stars/chenzhe-dev/agent-access-manager-sha1?label=stars" alt="GitHub Stars"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0 License"></a>
+</p>
 
-- 检测指定网卡上的公网 IPv6，过滤临时、失效和未就绪地址。
-- 验证 HTTPS 证书和 Codex Mobile 的 Socket.IO WebSocket 握手。
-- 复制登录地址、打开 Codex Chat。
-- 点击后读取并复制当前 `AUTH_TOKEN`；口令不嵌入 HTML，不写入仓库。
-- 通过飞牛应用网关校验指定管理员身份。
-- 可选的本机修复服务：同步 IPv6 证书 SAN 与来源白名单；检查失败时回滚证书及配置。
-- 管理设备申请、批准、拒绝和撤销授权，通过 root 管理的双层运行期许可控制生产写入。
-- 支持无域名公网 IPv6 HTTPS 访问及在用户管理的终端和应用范围配置私有 CA 信任。
-- 统一使用 Agent Access Manager 的应用名称及红黑图标，保留内部标识 `codex-mobile-link` 和原有安装兼容性。
+## Overview
 
-## 当前状态
+Agent Access Manager (AAM) is an open-source access and device authorization management tool designed for self-hosted AI agents on NAS and Linux.
 
-| 适配 / 功能 | 状态 |
+The first supported integration is fnOS + Codex Mobile.
+
+AAM simplifies remote access, connection diagnostics, login credential management and device authorization through a web-based management interface.
+
+## Key Features
+
+- **Graphical device approval, denial and revocation:** manage authorization requests in the AAM interface.
+- **Pending and authorized devices:** inspect real device lists; Codex Mobile remains the source of truth.
+- **Public IPv6 discovery:** identify and copy ready, non-temporary addresses on the configured interface; open Codex Chat.
+- **Login token management:** read and copy the current Codex Mobile access token on demand, without embedding it in the page.
+- **HTTPS and WebSocket diagnostics:** check certificate trust and Socket.IO connection readiness.
+- **Basic certificate diagnostics and repair:** optionally repair certificate SANs and origin allowlists in a configured deployment, with verification and rollback.
+- **Private CA and domain-free IPv6:** use IP SAN certificates and administrator-managed trust without requiring a domain name.
+- **Administrator access control and dual-layer write protection:** device mutations are disabled by default and require explicit, validated production authorization.
+- **Source-based FPK builds and manual installation:** build from complete source, verify integrity, and install on supported fnOS systems.
+
+## Screenshots
+
+Real product screenshots will be added after sanitized captures are available. See the [screenshot checklist](docs/images/README.md). No mockups are presented as the product.
+
+## Supported Platforms
+
+| Platform / Integration | Status |
 | --- | --- |
-| fnOS 桌面应用、地址及口令复制 | 已在原部署中运行 |
-| 本机 IPv6 证书与来源白名单修复 | 已实现，依赖现有 TLS、Docker nginx 和 Codex Mobile 部署 |
-| 从源码构建 FPK、手动安装、卸载、升级及回退 | 已完成本地候选包构建及部署流程验证 |
-| 设备申请审批、授权撤销 | 已实现并部署生产许可机制；安装默认只读，启用须经管理员明确授权 |
-| 飞牛系统通知中心提醒 | 尚未接通 |
-| 其他操作系统、其他 AI 服务 | 规划中 |
+| fnOS + Codex Mobile (x86) | Supported |
+| Debian / Ubuntu | Planned |
+| Other NAS platforms | Planned |
+| Other AI agent services | Planned |
+| Independent web and mobile clients | Planned |
 
-本仓库包含 AAM 全部源码、构建脚本与部署附件。Codex Mobile 本体、模型服务、运行凭据及用户私有 CA 需由用户独立配置。
+## Getting Started
 
-## 发布与安装交付（V1.0 及后续版本）
+**[Latest Release](https://github.com/chenzhe-dev/agent-access-manager-sha1/releases/latest)** · **[Installation & Build Guide](docs/INSTALLATION.md)**
 
-**V1.0 及后续版本长期保留两种安装交付方式，两者均为正式支持的交付路径：**
+The current release is **v1.0.2**, a source release providing a complete source archive, deployment bundle and `SHA256SUMS`. No public prebuilt FPK is available in this release.
 
-1. 从 GitHub Releases 下载对应版本的预编译 FPK，校验 SHA-256 后在飞牛应用中心手动导入安装。
-2. 从 GitHub 获取对应版本的完整源码（干净 Git checkout 或完整源码发行归档），按公开构建说明独立生成 FPK，校验完整性后在飞牛应用中心手动导入安装。
+1. Download the source archive and deployment bundle for the same version. Verify the published SHA-256 checksums.
+2. Install and configure Codex Mobile separately, including its HTTPS endpoint and access credentials. See the [deployment guide](docs/DEPLOYMENT.md).
+3. Follow the [build guide](docs/INSTALLATION.md) to build an FPK using Linux, Python 3.9+, and the verified official fnpack tool; manually install it in the fnOS App Center according to the platform's supported policy. Unsigned diagnostic FPKs are for local use under the platform's policy, not public distribution.
+4. Configure the matching helpers and trusted HTTPS, including [private CA trust for domain-free IPv6](docs/PRIVATE_CA_IPV6.md) where needed. Production device approval requires explicit administrator authorization and [both write gates](docs/PRODUCTION_DEVICE_APPROVAL.md); it remains read-only by default.
+5. Open Agent Access Manager from the trusted fnOS administrator desktop, wait for the connection check, then copy the address or token and manage devices as authorized. Clipboard access depends on browser, HTTPS and iframe permissions.
 
-源码构建须提供明确的环境要求、依赖清单、构建命令和必要的固定版本与补丁指纹；完整构建不依赖开发者个人电脑、私有文件、私有服务、专属账号或未公开脚本。Release 候选包与自主构建包使用同一套业务源码和构建逻辑，生产包及隔离测试包共用构建入口，通过明确的构建参数区分，保留一致的安全约束。所有必要源码、补丁和构建脚本纳入版本管理并遵守依赖许可证。
+No official fnOS app-store listing is required. V1.0 has no automatic online updater. Manual upgrade, uninstall and rollback must preserve existing configuration and authorization data; they must not enable production device writes by default. See [upgrade and rollback](docs/UPGRADE_ROLLBACK.md).
 
-两种交付路径使用同一版本的业务源码及构建逻辑，支持完整 Git 源码归档构建。正式安装包须满足厂商支持的分发及手动安装条件。V1.0.2 发布完整源码和源码构建指南；若当前 FPK 仅允许本地调试，则由用户在自己管理的设备上构建和使用，Release 不上传该 FPK。历史包装验收门禁见 [P4.2 本地验收清单](docs/P4_2_ACCEPTANCE.md)。
-
-- 发布时提供源码归档、SHA-256 校验文件、对应源码版本及构建方法；具备公开分发条件时同时提供 FPK 及对应部署附件。安装前核验安装包完整性。
-- 支持手动安装、升级、卸载和回退，保留用户原有配置及授权数据；安装、升级和回退均不得默认开启生产设备审批写门禁。
-- V1.0 不计划上架飞牛官方应用商店，不开发商店上架、审核或在线发布流程，不增加自动在线升级机制。
-- V1.0 不申请飞牛官方开发者证书。源码发布独立于 FPK 签名及公开分发条件。安装包遵循实际目标 fnOS 支持的手动安装及验签政策。
-
-详细构建、签名与安装步骤见 [安装指南](docs/INSTALLATION.md)。版本变化见 [CHANGELOG](CHANGELOG.md)。
-
-## 目录
+## Architecture
 
 ```text
-adapters/fnos/
-  manifest, ICON*.PNG    飞牛应用元数据及图标
-  cmd/                  飞牛应用生命周期脚本
-  config/               应用权限及资源声明
-  ui/                   飞牛桌面入口
-  server/               地址检测、管理页面及口令读取服务
-  repair/               可选的证书与来源白名单修复
-deploy/
-  settings.env.example  部署参数示例，不包含秘密
-  systemd/              本机口令及修复服务模板
-docs/                   部署、架构和后续规划
-tests/                  隔离的功能与权限检查
+fnOS / Host Platform Adapter (trusted HTTPS gateway)
+                    |
+             AAM Web Interface
+                    |
+        Access Management API (app user)
+                    |
+      +-------------+-------------------+
+      |                                 |
+ Device / Token Helpers            Connection probe
+ (restricted Unix sockets)         (HTTPS / WebSocket)
+      |                                 |
+ Agent Service Adapter                  |
+ (pinned Codex Mobile integration)      |
+      |                                 |
+      +----------> Codex Mobile <-------+
+                   (authorization backend)
 ```
 
-## 使用与部署
+The diagram describes the current fnOS + Codex Mobile integration; the adapter is implemented within the existing integration and is not an independent agent server. The app runs as the application account behind the trusted fnOS gateway. The local device and token helpers use restricted Unix sockets and separate credentials/authorization access. Device writes require independent HTTP and helper gate checks; the token helper reads the configured token, and an optional separately controlled root repair helper handles certificate repair. Codex Mobile is the actual authentication and device authorization backend. No new public management port is introduced.
 
-当前适配器依赖 fnOS 应用网关、Python 3.9+、Linux Unix socket 和已部署的 Codex Mobile。可选修复功能还依赖 OpenSSL、systemd、Docker nginx 及管理员自有的签发材料。
+The internal app ID `codex-mobile-link` is preserved for compatibility. See [architecture and trust boundaries](docs/ARCHITECTURE.md) and the [device approval API](docs/DEVICE_APPROVAL_API.md).
 
-请先阅读 [安装指南](docs/INSTALLATION.md)、[部署说明](docs/DEPLOYMENT.md)、[私有 CA 与 IPv6 HTTPS](docs/PRIVATE_CA_IPV6.md)、[生产设备审批启用指南](docs/PRODUCTION_DEVICE_APPROVAL.md)、[升级与回退](docs/UPGRADE_ROLLBACK.md) 和 [故障排查](docs/TROUBLESHOOTING.md)，按实际环境填写 `deploy/settings.env.example`。用户需独立部署 Codex Mobile 并配置相应凭据。
+## Documentation
 
-部署完成后，以指定飞牛管理员登录 HTTPS 桌面，打开 **Agent Access Manager**。
+| Guide | Purpose |
+| --- | --- |
+| [Installation and Source Build](docs/INSTALLATION.md) | FPK build, prerequisites, integrity and manual installation |
+| [Deployment Guide](docs/DEPLOYMENT.md) | fnOS and external service configuration |
+| [Private CA and IPv6 HTTPS](docs/PRIVATE_CA_IPV6.md) | IP SAN certificates and scoped trust |
+| [Production Device Approval](docs/PRODUCTION_DEVICE_APPROVAL.md) | Helpers, runtime authorization and safe device operations |
+| [Upgrade and Rollback](docs/UPGRADE_ROLLBACK.md) | Version compatibility, upgrade and recovery |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | Diagnose setup and runtime problems |
+| [Architecture](docs/ARCHITECTURE.md) | Components and trust boundaries |
+| [Roadmap](docs/ROADMAP.md) | Long-term product direction |
+| [Changelog](CHANGELOG.md) | Release history |
+| [Security](SECURITY.md) | Security requirements and vulnerability reporting |
 
-1. 等待地址及 WebSocket 检查完成。
-2. 点击「复制地址」或「打开 Codex Chat」。
-3. 需要登录时点击「复制口令」。
+Detailed implementation notes: [device approval design](docs/DEVICE_APPROVAL_DESIGN.md), [API contract](docs/DEVICE_APPROVAL_API.md), [upstream patch](patches/codex-mobile/README.md), [packaging acceptance](docs/P4_2_ACCEPTANCE.md), and [isolated deployment](docs/P4_2_ISOLATED.md).
 
-Web Clipboard API 受浏览器、HTTPS 和 iframe 权限影响，页面提供兼容复制尝试；浏览器拒绝时会显示失败提示。
+## Roadmap
 
-## 本地验证
+| Version | Direction | Status |
+| --- | --- | --- |
+| V1.0 | Codex Mobile access management | Released (v1.0.2) |
+| V1.1 | Network, certificate diagnostics and access usability | Planned |
+| V1.2 | Certificate lifecycle and service management | Planned |
+| V1.3 | Unified AI agent access management | Planned |
+| V2.0 | Independent agent platform and mobile clients | Planned |
+| V2.x | NAS-native AI development workstation | Planned |
+| V3.0 | AI-assisted development and deployment workflows | Planned |
 
-只需要 Python 标准库，无需访问 NAS、调用模型或消耗 API 配额：
+Later versions are plans, not implemented capabilities or delivery commitments. V1.0 scope remains frozen. See the [full roadmap](docs/ROADMAP.md).
 
-```sh
-python -m unittest discover -s tests -v
-```
+## Contributing
 
-如果已安装 Node.js，可以额外检查页面脚本：
+Bug reports, feature requests, real deployment experiences, pull requests, platform adapters and documentation improvements are welcome.
 
-```sh
-python tools/check_source.py
-```
+- Open an [issue](https://github.com/chenzhe-dev/agent-access-manager-sha1/issues) or submit a pull request.
+- Read the [contribution guide](CONTRIBUTING.md) and [project development rules](AGENTS.md); follow module boundaries and security requirements.
+- Use scoped code checks as appropriate (see the contribution guide); never test against production without explicit authorization. Do not include real tokens, device identifiers, private keys, certificates or deployment settings in public reports.
+- For vulnerabilities, follow [SECURITY.md](SECURITY.md).
 
-## 扩展方向
-
-后续计划将宿主平台能力与 AI 服务能力分开：平台适配器负责身份、应用入口和通知；服务适配器负责连接地址、凭据读取及设备授权。当前代码仍针对 fnOS 与 Codex Mobile，详细边界见 [架构说明](docs/ARCHITECTURE.md) 和 [路线图](docs/ROADMAP.md)。
-
-## 凭据与授权
-
-不要提交真实口令、Token、`.env`、`codex.config.json`、`auth.json`、设备信任记录、私钥、证书或运行日志。`.gitignore` 是辅助措施，提交前仍需检查文件及 Git 历史。发现问题请参考 [SECURITY.md](SECURITY.md)。
-
-本项目不包含上游 Codex Mobile 的源代码；该服务需独立安装并遵循其 MIT 许可证。若后续纳入第三方代码，须保留其适用的版权与许可声明。
-
-## 作者与许可证
+## License
 
 Created and maintained by [chenzhe-dev](https://github.com/chenzhe-dev).
 
-Copyright 2026 chenzhe-dev
+Copyright 2026 chenzhe-dev.
 
-Licensed under the Apache License, Version 2.0. 详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+Codex Mobile is installed separately under its MIT license; applicable third-party copyright and license notices are retained, including those for the [upstream patch](patches/codex-mobile/README.md).
