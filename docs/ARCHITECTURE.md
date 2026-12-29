@@ -7,6 +7,10 @@
   └─ 应用网关 /app/codex-mobile-link
       └─ link.sock → server.py（应用账号）
           ├─ linkprobe.py → HTTPS + WebSocket 就绪检查
+          ├─ /run/codex-mobile-link-device.sock
+          │   └─ device-service.py（nas-codex）→ 固定版本 Codex Mobile 设备管理适配
+          │       ├─ legacy：只读查询
+          │       └─ patched：受限 Unix Socket → Codex Mobile 实际设备管理接口
           ├─ /run/codex-mobile-link-token.sock
           │   └─ token-server.py（nas-codex）→ 当前 AUTH_TOKEN
           └─ /run/codex-mobile-link-repair.sock（可选）
@@ -19,6 +23,8 @@
 
 口令读取服务使用独立进程和 socket 权限，不需要给应用进程读取整个 Codex 用户目录的权限。它只返回当前配置中的 `AUTH_TOKEN`，不打印口令。响应设置 `Cache-Control: no-store`，口令复制仅在用户点击后请求。
 
+设备管理 API 通过可信 fnOS 网关复用管理员身份；写入由 HTTP 服务与设备 helper 独立验证 root 管理的运行期授权，并核对可信 HTTPS Origin、上游版本及状态 revision。Codex Mobile 是唯一认证与授权后端，AAM 不直接写授权文件或建立影子名单。安装默认只读；正式开启、关闭及重启后的重新授权见 [生产设备审批](PRODUCTION_DEVICE_APPROVAL.md)，接口及部分失败处理见 [设备审批 API](DEVICE_APPROVAL_API.md)。
+
 可选修复服务以 root 运行，socket 仅允许应用用户连接。连接仅作为触发信号，不接收用户提供的路径、命令或证书内容。修复操作包含 45 秒节流、候选证书验证、原子替换及失败回滚；它仍会重载 nginx 或重启 Codex Mobile，应在了解现有部署后启用。
 
 ## 当前限制
@@ -27,8 +33,20 @@
 - 地址发现只针对指定网卡的公网 IPv6，不负责 DDNS、穿透或公网防火墙配置。
 - 健康检查使用 Codex Mobile 的 Socket.IO 路径，不适用于任意大模型服务。
 - `AUTH_TOKEN` 是共享访问口令，口令复制不等于设备已批准。
-- 当前并无设备审批接口、通知集成或通用服务注册表。
-- token/repair 的 systemd 模板针对现有服务账号和路径，尚未自动绑定飞牛包安装、卸载生命周期。
+- 设备审批仅支持固定版本 Codex Mobile 适配；当前没有宿主通知中心集成或通用服务注册表。
+- device/token/repair 的 systemd 模板针对现有服务账号和路径，尚未自动绑定飞牛包安装、卸载生命周期。
+
+## 源码目录与本地检查
+
+- `adapters/fnos/`：应用 manifest、正式图标、生命周期脚本、权限及资源声明、桌面入口、应用后端、设备 helper 与可选证书修复。
+- `deploy/`：非秘密部署参数示例及 systemd 本机服务模板。
+- `tools/`：源码构建、补丁准备与部署核验工具。
+- `docs/`：安装、部署、安全、维护与路线图。
+- `tests/`：隔离功能及权限检查。
+
+当前适配器依赖 fnOS 应用网关、Python 3.9+、Linux Unix Socket 及独立部署的 Codex Mobile；可选修复依赖 OpenSSL、systemd、Docker nginx 和管理员自有签发材料。具体依赖、固定上游版本、构建指纹及安装/回退步骤见 [安装指南](INSTALLATION.md)和[部署说明](DEPLOYMENT.md)。源码构建不依赖开发者私有环境；公开预编译 FPK 与自主构建沿用同一业务源码及构建逻辑，公开分发须满足平台政策。当前 v1.0.2 仅公开发行源码和部署附件。
+
+开发检查按 [贡献指南](../CONTRIBUTING.md)和 [AGENTS.md](../AGENTS.md) 执行：Python 标准库单元测试可通过 `python -m unittest discover -s tests -v` 执行；已安装 Node.js 时可使用 `python tools/check_source.py` 检查源码。测试不得访问真实 NAS、调用模型 API 或使用真实凭据。纯文档变更不需要运行功能测试。
 
 ## 后续适配边界（规划）
 
