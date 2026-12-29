@@ -24,6 +24,10 @@ The first supported integration is fnOS + Codex Mobile.
 
 AAM simplifies remote access, connection diagnostics, login credential management and device authorization through a web-based management interface.
 
+## Dashboard
+
+![Agent Access Manager dashboard in the fnOS application window, with private connection details redacted](docs/images/dashboard.webp)
+
 ## Key Features
 
 - **Graphical device approval, denial and revocation:** manage authorization requests in the AAM interface.
@@ -38,7 +42,19 @@ AAM simplifies remote access, connection diagnostics, login credential managemen
 
 ## Screenshots
 
-Real product screenshots will be added after sanitized captures are available. See the [screenshot checklist](docs/images/README.md). No mockups are presented as the product.
+### Pending devices
+
+Review new device requests and approve or deny access.
+
+![Pending device request with approval and denial controls](docs/images/pending-devices.webp)
+
+### Authorized devices
+
+Review authorized devices and revoke access when needed.
+
+![Authorized Windows and iOS devices with revocation controls](docs/images/authorized-devices.webp)
+
+All screenshots are real product captures with sensitive details redacted. See the [screenshot checklist](docs/images/README.md).
 
 ## Supported Platforms
 

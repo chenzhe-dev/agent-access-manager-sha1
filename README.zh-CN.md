@@ -24,6 +24,10 @@ Agent Access Manager（AAM）是面向 NAS 和 Linux 平台的独立开源 AI Ag
 
 后续将逐步扩展网络与证书管理、多 Agent 服务适配、自主 Agent 服务端、移动客户端及 NAS 原生 AI 开发环境。
 
+## 管理界面
+
+![飞牛应用窗口中的 Agent Access Manager 管理界面，连接信息已脱敏](docs/images/dashboard.webp)
+
 ## 核心功能
 
 - **图形化设备审批、拒绝及撤销：** 在 AAM 界面管理设备授权申请。
@@ -38,7 +42,19 @@ Agent Access Manager（AAM）是面向 NAS 和 Linux 平台的独立开源 AI Ag
 
 ## 功能截图
 
-真实脱敏产品截图将在准备完成后补充，详见[截图清单](docs/images/README.md)。不将模拟图作为产品实拍展示。
+### 待审批设备
+
+查看新设备申请并批准或拒绝访问。
+
+![待审批设备申请及批准、拒绝按钮](docs/images/pending-devices.webp)
+
+### 已授权设备
+
+查看已授权设备，必要时撤销访问权限。
+
+![已授权 Windows 和 iOS 设备及撤销按钮](docs/images/authorized-devices.webp)
+
+以上均为真实产品截图，敏感信息已脱敏。详见[截图清单](docs/images/README.md)。
 
 ## 支持平台
 
