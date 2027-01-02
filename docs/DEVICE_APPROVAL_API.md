@@ -19,6 +19,7 @@ never let a browser supply them. All responses are no-store.
 | POST | /approve | Approve a pending device |
 | POST | /deny | Deny a pending device only |
 | POST | /revoke | Revoke an authorized device only |
+| POST | /note | Set or clear AAM display-only metadata for a current authorized grant (V1.1) |
 
 Production write requests require the exact HTTPS origin in the root-managed
 runtime authorization described in [production enablement](PRODUCTION_DEVICE_APPROVAL.md)
@@ -40,10 +41,10 @@ Socket.IO events from the AAM UI.
 `ok: true`, `revision` (opaque 64 hex), `pending` and `authorized` (up to
 256 entries each), `source: persisted`, `runtime: unconfirmed`,
 `observedAt` (epoch milliseconds), and `capabilities` with boolean
-`list/approve/deny/revoke`. Each entry has only `ref`, `deviceType`
+`list/approve/deny/revoke`. Each entry includes `ref`, `deviceType`
 (unknown/android/ios/windows/mac/linux), `requestedAt`, `approvedAt`,
 `lastSeenAt` (positive epoch milliseconds or null). No user-agent,
-IP, full device ID, secret hash, push endpoint or credential is returned.
+IP, full device ID, secret hash, push endpoint or credential is returned. V1.1 adds coarse `browserType`, and authorized rows add `note` and `noteEditable`; see below.
 
 `mode: legacy` indicates the original fixed-version read-only adapter;
 older P2 helpers may omit mode. `mode: live` indicates the pinned patched
@@ -110,8 +111,7 @@ The helper verifies pinned patched file hashes, data directory 0700 owner,
 socket 0600 owner and kernel peer UID; it first checks the live protocol and
 revision/state, then submits the exact revision and ref. The old review query
 flag permits read-only live query only; no fallback to legacy after patched
-verification failure. Adapter protocol `aam-device-admin/2` and DTOs remain
-unchanged; no direct authorization-file write from AAM.
+verification failure. V1.1 uses adapter protocol `aam-device-admin/3` (see below); older patched fingerprints/protocols are rejected, and original-version read-only remains supported. No direct authorization-file write from AAM.
 
 Actual deployment, enablement, TLS/origin evidence and lifecycle rollback
 are governed by [production enablement](PRODUCTION_DEVICE_APPROVAL.md).
@@ -139,3 +139,37 @@ Real fnOS/AF_UNIX acceptance and written user approval remain mandatory.
 ## V1.1 authorization status (instruction 22)
 
 Production GET /capabilities adds an optional coarse `authorization` string on both successful and failed listing results: `enabled`, `disabled`, `checking`, `error`, `needs_reauthorization`. Isolated-test and old backends may omit it. It carries no Origin, PID, path or credentials. It is descriptive only: actual capabilities from both reads and independent per-POST gates remain authoritative. If results disagree the client disables mutations. A failed list still shows unknown counts. No HTTP route can enable, disable or recover root policy. The root timer reissues a boot/process-bound v2 permit only for an explicitly approved matching intent; upgrades invalidate install generation, old v1 permits do not migrate.
+
+
+## V1.1 device metadata (instruction 23)
+
+- GET list rows add `browserType`: unknown/chrome/edge/safari/firefox/opera/samsung,
+  derived from the stored enrollment user agent, not a hardware identity or
+  current browser guarantee. Authorized rows additionally return `note` (string
+  or null), `noteEditable` (boolean). Top-level `notesAvailable` reports local
+  metadata storage availability; it does not change authorization capabilities.
+- Only the trusted helper and HTTP backend see the private grant-bound
+  `noteKey` from protocol v3. It is stripped before serialization to the UI.
+  Pending rows have no note key; original read-only upstream yields browser
+  classification but no editable note key. No full UA or raw secret is exported.
+- POST /note body has exactly `ref`, `revision`, `note`. The same administrator,
+  exact HTTPS Origin, CSRF, input and HTTP TLS checks apply. A fresh live query
+  must confirm the matching authorized row/revision, both write gates, and
+  a non-null private key. Notes are intentionally unavailable for editing in
+  read-only mode. The mutation never goes to Codex Mobile.
+- Value: string, maximum 64 Unicode code points/256 UTF-8 bytes, no Unicode
+  control/format/surrogate characters; whitespace alone clears. Display via
+  textContent, never HTML. Same revision is required at submit; concurrent
+  metadata-only edits to the same grant are serialized by the single HTTP
+  server (last accepted value wins). Note changes do not advance upstream
+  revision or affect authentication.
+- Success: 200 `{"ok":true,"outcome":"success"}` (metadata only). Invalid
+  input 400; administrator/CSRF 403; changed target/revision 409; unavailable
+  storage/gate 503. Storage write failure may have occurred after atomic
+  rename: outcome unknown, refresh, never auto-retry. Do not present metadata
+  results as real authorization/push results.
+- Persistent owner-only AAM metadata: fnOS `TRIM_PKGVAR/device-notes.json`.
+  No raw device tokens, secret hashes, or authorization records are stored.
+  If unavailable/corrupt/unsafe, report note storage unavailable; preserve the
+  file and real device listing. Old orphaned note keys remain inert. See
+  [identity investigation](DEVICE_IDENTITY.md) for compatibility and tests.

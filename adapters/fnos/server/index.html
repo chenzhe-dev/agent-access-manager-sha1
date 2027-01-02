@@ -52,6 +52,17 @@
       <button type="button" onclick="this.closest('dialog').close('cancel')">取消</button>
       <button type="button" class="device-danger" onclick="this.closest('dialog').close('confirm')">确认</button>
     </dialog>
+    <dialog id="device-note-dialog" aria-labelledby="device-note-title">
+      <h3 id="device-note-title">设备备注</h3>
+      <div>
+        <label for="device-note-input">备注名称（最多 64 字符，留空清除）</label>
+        <input id="device-note-input" maxlength="64" autocomplete="off" type="text">
+        <div class="device-actions">
+          <button id="device-note-clear" type="button">清空</button>
+          <button type="button" onclick="this.closest('dialog').close('cancel')">取消</button><button type="button" onclick="this.closest('dialog').close('confirm')">保存</button>
+        </div>
+      </div>
+    </dialog>
   </section>
   </section>
   <section id="page-network" data-panel="network" aria-label="网络管理" hidden>

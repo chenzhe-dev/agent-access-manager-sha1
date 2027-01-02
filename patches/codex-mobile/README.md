@@ -3,7 +3,7 @@
 - Upstream: https://github.com/Ike-li/codex-mobile
 - Exact commit: `a6a8c7fe61b016985848271ea0edb0fc83a80988` (0.1.0).
 - Git tree verified: `2f4f13b9119a1cdfdbcd22d725f973cea67d74ae`.
-- Patch: `a6a8c7f-device-admin.patch`, SHA256 `63f806a2e071494db6dc5bfa471a72f9f05e67325afeaae154dbec0bdef9eb52`.
+- Patch: `a6a8c7f-device-admin.patch`, SHA256 `2c0bdee2d30b6aeef7a4e3e7c6b0545f4031c01026330f0ea47786f2360eaa2b`.
 - MIT license: see LICENSE. This directory contains the proposed diff, not the complete upstream project.
 
 ## Reproduce, isolated Linux only
@@ -86,3 +86,20 @@ P3 changes only the upstream waiting-page instruction: use an approved managemen
 P4 must additionally verify the natural Service Worker cache update sequence with the old PWA (no disabling SW during acceptance), native Web/CLI compatibility, and managed waiting-screen instructions.
 
 P4.2: use tools/prepare_upstream.py CHECKOUT OUTPUT from AAM for isolated source-only candidates, pinned tree/fingerprint, idempotence and actual reverse/reapply checks. See [upgrade and rollback](../../docs/UPGRADE_ROLLBACK.md). Never overwrite authorization state.
+
+
+## V1.1 instruction 23 (protocol v3)
+
+This is a replacement patch against the same fixed upstream tree, not an
+incremental v2 patch. The prior approved v2 patch fingerprint was
+`63f806a2e071494db6dc5bfa471a72f9f05e67325afeaae154dbec0bdef9eb52`.
+v3 changes only the existing device admin projection, same-token pending
+reconnect, first-only device secret issuance using the existing enrollment
+endpoint, and browser session recovery. The browser utility is included and
+pinned by the AAM helper. No auth data migration and no new privileged endpoint.
+Run the focused test after preparing the fixed tree:
+```sh
+AAM_TEST_UPSTREAM_ROOT="$PWD" node --test /path/to/AAM/tests/upstream-device-identity.mjs
+```
+See [DEVICE_IDENTITY.md](../../docs/DEVICE_IDENTITY.md) for behavior, tests,
+compatibility and manual acceptance.

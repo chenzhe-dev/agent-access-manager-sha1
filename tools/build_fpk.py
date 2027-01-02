@@ -20,12 +20,12 @@ CALLBACKS = ('main', 'install_init', 'install_callback', 'upgrade_init', 'upgrad
              'uninstall_init', 'uninstall_callback', 'config_init', 'config_callback')
 PATCH = 'patches/codex-mobile/a6a8c7f-device-admin.patch'
 UPSTREAM = 'a6a8c7fe61b016985848271ea0edb0fc83a80988'
-PATCH_SHA = '63f806a2e071494db6dc5bfa471a72f9f05e67325afeaae154dbec0bdef9eb52'
+PATCH_SHA = '2c0bdee2d30b6aeef7a4e3e7c6b0545f4031c01026330f0ea47786f2360eaa2b'
 FILES = {
     **{name: name for name in ('manifest', 'ICON.PNG', 'ICON_256.PNG', 'config/privilege', 'config/resource')},
     **{'cmd/'+name: 'cmd/'+name for name in CALLBACKS},
     **{'app/'+name: name for name in ('ui/config', 'ui/images/icon_64.png', 'ui/images/icon_128.png',
-        'ui/images/icon_256.png', 'server/server.py', 'server/linkprobe.py', 'server/launch.py', 'server/production_gate.py', 'server/index.html',
+        'ui/images/icon_256.png', 'server/server.py', 'server/linkprobe.py', 'server/launch.py', 'server/production_gate.py', 'server/device_notes.py', 'server/index.html',
         *('server/device-ui/'+name+'.mjs' for name in ('api', 'model', 'view', 'controller')),
         *('server/dashboard-ui/'+name for name in ('api.mjs', 'access-model.mjs', 'navigation.mjs', 'controller.mjs', 'style.css')))},
 }

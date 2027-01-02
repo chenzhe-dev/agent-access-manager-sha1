@@ -5,6 +5,7 @@ const readAuthorization=value=>authorizationStates.includes(value)?value:null;
 const ACTIONS = ['approve', 'deny', 'revoke'];
 export const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const caps = value => value && ['list', ...ACTIONS].every(k => typeof value[k] === 'boolean');
+const browsers=['unknown','chrome','edge','safari','firefox','opera','samsung'];
 const timestamp = value => value === null || Number.isSafeInteger(value) && value > 0;
 const types = ['unknown','android','ios','windows','mac','linux'];
 
@@ -19,13 +20,17 @@ export function parseList(body) {
       if (!hex(row?.ref) || seen.has(row.ref) || !types.includes(row.deviceType) ||
           ![row.requestedAt,row.approvedAt,row.lastSeenAt].every(timestamp)) throw Error('invalid_listing');
       seen.add(row.ref);
-      return {ref:row.ref,deviceType:row.deviceType,requestedAt:row.requestedAt,approvedAt:row.approvedAt,lastSeenAt:row.lastSeenAt};
+      if (row.browserType!==undefined&&!browsers.includes(row.browserType)) throw Error('invalid_listing');
+      if (row.note!==undefined&&row.note!==null&&(typeof row.note!=='string'||[...row.note].length>64)) throw Error('invalid_listing');
+      if (row.noteEditable!==undefined&&typeof row.noteEditable!=='boolean') throw Error('invalid_listing');
+      return {ref:row.ref,deviceType:row.deviceType,browserType:row.browserType||'unknown',
+        note:row.note??null,noteEditable:row.noteEditable===true,requestedAt:row.requestedAt,approvedAt:row.approvedAt,lastSeenAt:row.lastSeenAt};
     });
   };
   if (![undefined,'legacy','live'].includes(body.mode) || ![undefined,'confirmed','pending'].includes(body.push))
     throw Error('invalid_listing');
   return {revision:body.revision,pending:rows(body.pending),authorized:rows(body.authorized),
-    capabilities:body.capabilities,mode:body.mode || 'legacy',push:body.push,observedAt:body.observedAt};
+    notesAvailable:body.notesAvailable===true,capabilities:body.capabilities,mode:body.mode || 'legacy',push:body.push,observedAt:body.observedAt};
 }
 
 export function classify(body, status, action) {
@@ -77,7 +82,18 @@ export function createApi(fetcher=fetch, timeout=10000) {
       state.authorization=readAuthorization(b.body.authorization);
       if(state.authorization==='enabled'&&!ACTIONS.every(k=>state.capabilities[k]))state.authorization='error';
       if(state.authorization&&state.authorization!=='enabled')for(const key of ACTIONS)state.capabilities[key]=false;
+      for(const row of state.authorized)row.noteEditable &&= state.capabilities.revoke===true;
       return state;
+    },
+    async note(ref,revision,note) {
+      if (!hex(ref)||!hex(revision)||typeof note!=='string'||[...note].length>64) throw Error('invalid_request');
+      try {
+        const {body,status}=await request('/note',{ref,revision,note});
+        if(status===200&&body?.ok===true&&body.outcome==='success')return {outcome:'note_saved'};
+        if(status===409)return {outcome:'conflict'};
+        if([400,403,413,415].includes(status)||body?.outcome==='not_executed')return {outcome:'note_rejected'};
+      } catch { /* unknown, no retry */ }
+      return {outcome:'note_unknown'};
     },
     async mutate(action,ref,revision) {
       if (!ACTIONS.includes(action)||!hex(ref)||!hex(revision)) throw Error('invalid_request');

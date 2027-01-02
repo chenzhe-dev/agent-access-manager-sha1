@@ -368,3 +368,12 @@ CI 必须以实际运行结果及截图产物为准；未取得产物前不视�
 ## P4.2 installation delivery
 
 P4.1 real fnOS gateway/core device checks passed on the preceding base. P4.2 adds a reproducible staging/FPK pipeline, executable callbacks, root-managed helper path preflight and source-only patch preparation. No auth schema or upstream patch change. The packaged launcher forces write gate 0. Local installation, signed FPK and full upgrade/rollback remain pending; see [P4.2 checklist](P4_2_ACCEPTANCE.md).
+
+
+## V1.1 指令 23
+
+保持唯一上游授权数据和原双层写门禁。受管补丁 v3 对同一待审批 ID 的重连
+保留原申请代次，客户端通过现有会话端点重新获取有效设备会话；首次批准后
+仅允许首次签发专属凭据，避免自动覆盖已签发凭据。备注为 AAM 独立展示数据，
+与授权代次绑定且不影响任何上游认证判断。调查依据、限制及用户验收见
+[DEVICE_IDENTITY.md](DEVICE_IDENTITY.md)，接口见 [DEVICE_APPROVAL_API.md](DEVICE_APPROVAL_API.md)。

@@ -127,6 +127,11 @@ test('patched real gateway: management and CLI state, live approval, deny, revok
     assert.equal(state.ok,true,JSON.stringify(state));
     assert.equal(state.pending.length,1);
     assert.ok(!JSON.stringify(state).includes(a));
+    const pendingBefore = f.get('pending')[0];
+    const reconnect = await connect(a);
+    assert.deepEqual(f.get('pending'), [pendingBefore]);
+    reconnect.sock.disconnect();
+    assert.equal((await list()).revision, state.revision);
     let approve = op('approve',state,state.pending[0]);
     const hidden=await callHelper({action:'list'},false);
     assert.equal(hidden.capabilities.approve,false);

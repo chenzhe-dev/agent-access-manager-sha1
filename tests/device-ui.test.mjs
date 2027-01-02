@@ -108,3 +108,41 @@ test('failed listing retains only sanitized authorization state and no stale wri
  const malformed=createApi(async()=>reply({ok:false,authorization:'secret fixture'},503));
  await assert.rejects(malformed.list(),err=>err.authorization===null);
 });
+
+test('note fields and browser type are sanitized; no internal identifier in UI',async()=>{
+ const row={...record(other,'linux'),browserType:'firefox',note:'<b>test</b>',noteEditable:true,noteKey:'d'.repeat(64)};
+ const current=snapshot({authorized:[row],notesAvailable:true});
+ const result=parseList(current);
+ assert.equal(result.authorized[0].browserType,'firefox');
+ assert.equal(result.authorized[0].note,'<b>test</b>');
+ assert.ok(!('noteKey' in result.authorized[0]));
+ assert.throws(()=>parseList(snapshot({authorized:[{...row,browserType:'raw UA'}]})));
+ const api=createApi(async url=>reply(url.endsWith('/capabilities')?snapshot({capabilities:{...caps,revoke:false}}):current));
+ assert.equal((await api.list()).authorized[0].noteEditable,false);
+});
+test('note editing uses ref/revision, no retry on unknown and blocks repeated clicks',async()=>{
+ const row={...record(other,'linux'),note:'',noteEditable:true};
+ const state=snapshot({authorized:[row]});
+ let last,done,calls=[];
+ const api={list:async()=>state,note:async(...args)=>{calls.push(args);return {outcome:'note_unknown'};}};
+ const model=createDeviceModel(api,s=>last=s,()=>true,()=>new Promise(r=>done=r));
+ await model.refresh();
+ const edit=model.edit(other);
+ await model.edit(other);
+ done('办公电脑');await edit;
+ assert.deepEqual(calls,[[other,revision,'办公电脑']]);
+ assert.equal(last.message.outcome,'note_unknown');
+});
+test('note write fails closed on stale revision and returns explicit outcomes',async()=>{
+ const row={...record(other,'linux'),note:'',noteEditable:true};
+ let reads=0,calls=0,last;
+ const api={list:async()=>snapshot({authorized:[row],revision:reads++?ref:revision}),note:async()=>{calls++;}};
+ const model=createDeviceModel(api,s=>last=s,()=>true,()=> 'new');
+ await model.refresh();await model.edit(other);
+ assert.equal(calls,0);assert.equal(last.message.outcome,'conflict');
+ const client=createApi(async(url,opts)=>{
+   assert.ok(url.endsWith('/note'));assert.deepEqual(JSON.parse(opts.body),{ref:other,revision,note:''});
+   return reply({ok:true,outcome:'success'});
+ });
+ assert.equal((await client.note(other,revision,'')).outcome,'note_saved');
+});

@@ -75,37 +75,48 @@ def query():
         return error('state_unavailable')
 
 
-def valid_rows(body):
+def valid_rows(body, live=False):
     seen = set()
+    note_keys = set()
     for name in ('pending', 'authorized'):
         records = body[name]
         if not isinstance(records, list) or len(records) > 256:
             return False
         for record in records:
-            if (not isinstance(record, dict) or set(record) != {'ref', 'deviceType', 'requestedAt', 'approvedAt', 'lastSeenAt'}
+            base = {'ref', 'deviceType', 'requestedAt', 'approvedAt', 'lastSeenAt'}
+            fields = base | {'browserType', 'noteKey'} if live else base | {'browserType'}
+            if (not isinstance(record, dict) or (set(record) != fields and (live or set(record) != base))
+                    or record.get('browserType', 'unknown') not in ('unknown','chrome','edge','safari','firefox','opera','samsung')
+                    or (record.get('noteKey') is not None and (name == 'pending' or not valid_hex(record['noteKey'])))
                     or not valid_hex(record['ref']) or record['ref'] in seen
                     or record['deviceType'] not in ('unknown', 'android', 'ios', 'windows', 'mac', 'linux')
                     or any(v is not None and (type(v) is not int or not 0 < v <= 9007199254740991)
                            for v in (record['requestedAt'], record['approvedAt'], record['lastSeenAt']))):
                 return False
             seen.add(record['ref'])
+            key = record.get('noteKey')
+            if key is not None:
+                if key in note_keys:
+                    return False
+                note_keys.add(key)
     return True
 
 
 PATCHED_FILES = {
     'public/index.html': '7e9c52357c61f4ad1313e350955a8bf4346709c845f96883e9dd5b287b473a7a',
-    'server.js': 'a36795a887a768c99feb1e8113f484f9bb353fae18695d0d5a13277529579f5f',
-    'src/auth/devices.js': 'cf036e4ac9f050c1a177da3742824d8dc59f0628a26ca7385490b309fde55353',
-    'src/auth/device-admin.js': '27356a2eb3bd568d0aab19f5695dc2378807c35c4b8a1d021646e7a3c3a5393b',
+    'server.js': 'ea76ddc8e035dab85465e41469c7a8d05aaf5076cfac1f745c4e230898ef8f22',
+    'src/auth/devices.js': 'a1d363e5f43f1821861c4e3dfa78e47437dab80e236c28828821c473ed618f88',
+    'src/auth/device-admin.js': '95ef233d035c9bce26b9f908ce751615311cc767888d77d76d1b1b64435e26e7',
     'src/ops/push-sender.js': '4d55cfcedc5e34161e92033b4a2f830fbcba26b707bfc2888c80f9325b9532a8',
     'scripts/device.js': '70f541a6da3d4be3316ce4d887e86fb8e0fd14050bb4725dbfe56e721f313170',
-    'public/js/app.js': '9810d7ae27b82c9266989c1d41f6a65e747f3bf5e4730a37769a8b9b9b673c40',
+    'public/js/app.js': 'ea958b4de81c49e89281a12951140a65717787ac74b786d7d3d5a542cf2455dd',
+    'public/js/util/device-session.js': '11fab4484a1a24fe7e8b4f3337d2d9fec18bd6aff5cb1934aac9904748278d9e',
     'src/files/file-security.js': '10230e5efd2c036f425a1ea3bed31279500b9be0b56b74db4c198067a5696e8e',
     'src/shared/data-dir.js': 'cf1571b7b3ed846f0afe238e219fd76e9d98a9de597c7726dea26c59f45c1d7f',
     'package-lock.json': 'b8f58c3818af28b7518b070f175b155e9ccc620a64e1654a6095a397376df736',
 }
 
-PROTOCOL = 'aam-device-admin/2'
+PROTOCOL = 'aam-device-admin/3'
 LIVE_CAPABILITIES = dict.fromkeys(('list', 'approve', 'deny', 'revoke'), True)
 
 
@@ -192,7 +203,7 @@ def live_request(request, peer_pid=None):
                 or body['source'] != 'persisted' or body['runtime'] != 'unconfirmed'
                 or type(body['observedAt']) is not int or body['capabilities'] != LIVE_CAPABILITIES
                 or any(type(v) is not bool for v in body['capabilities'].values())
-                or body['push'] not in ('confirmed', 'pending') or not valid_rows(body)):
+                or body['push'] not in ('confirmed', 'pending') or not valid_rows(body, live=True)):
             raise ValueError('invalid listing')
         return {**{k: v for k, v in body.items() if k != 'protocol'}, 'mode': 'live',
                 'capabilities': LIVE_CAPABILITIES if write_gate() else CAPABILITIES}

@@ -12,10 +12,112 @@ index 6831d11..7f94e46 100644
    <p style="font-size:12px;color:var(--text-muted)">node scripts/device.js approve &lt;ID&gt;</p>
  </div>
 diff --git a/public/js/app.js b/public/js/app.js
-index e13f8af..e88ad4d 100644
+index e13f8af..4430ecd 100644
 --- a/public/js/app.js
 +++ b/public/js/app.js
-@@ -2578,12 +2578,14 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+@@ -91,6 +91,7 @@ import { icon, hydrateIcons } from '/js/ui/icons.js';
+ import { escapeHtml as escHtml } from '/js/util/html-escape.js';
+ import { renderAnsi } from '/js/render/ansi-html.js';
+ import { createDeviceToken, urlBase64ToUint8Array } from '/js/util/client-encoding.js';
++import { createDeviceSession } from '/js/util/device-session.js';
+ import { initPushSettings } from '/js/ui/push-settings.js';
+ import { createUnreadTracker } from '/js/session/unread-tracker.js';
+ import { installClientErrorReporting } from '/js/net/client-log.js';
+@@ -153,6 +154,8 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+     localStorage.setItem('codex_device_token', deviceToken);
+   }
+   deviceIdDisplay.textContent = deviceToken;
++  const deviceSession = createDeviceSession({ storage: localStorage, deviceToken, fetcher: fetch });
++  let sessionRecovery = false;
+ 
+   const searchParams = new URLSearchParams(location.search);
+   const urlToken = searchParams.get('token') || '';
+@@ -519,7 +522,7 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+     if (event.target === $('workspace-modal')) workspacePanel.close();
+   });
+   connBannerRetry?.addEventListener('click', () => {
+-    if (!socket.connected) socket.connect();
++    if (!socket.connected && !sessionRecovery) socket.connect();
+   });
+   const outboxStore = createIndexedDbMessageStore();
+   const messageOutbox = createMessageOutbox({
+@@ -704,6 +707,7 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+   installClientErrorReporting({ socket });
+ 
+   socket.on('connect', () => {
++    deviceSession.connected();
+     setConnectionPhase('online');
+     lastConnectErrorNotice = '';
+     renderConnectionState();
+@@ -720,13 +724,18 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+     appendSystem('已断开连接，尝试重连中...', false);
+   });
+ 
+-  socket.on('connect_error', err => {
++  socket.on('connect_error', async err => {
+     setConnectionPhase(socket.connected ? 'online' : 'offline');
+     renderConnectionState();
+     if (err?.message === 'unauthorized') {
++      if (sessionRecovery) return;
++      sessionRecovery = true;
+       socket.disconnect();
+       authToken = '';
+-      showAuthPrompt('会话已失效，请重新输入访问口令。');
++      try {
++        if (await deviceSession.recover()) connectSocket({ allowEmpty: true });
++        else showAuthPrompt('会话已失效，请重新输入访问口令。');
++      } finally { sessionRecovery = false; }
+       return;
+     }
+     // Socket.IO 断线后会一直重连，每次失败都触发一次 connect_error。逐条往消息区堆
+@@ -747,7 +756,7 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+     setConnectionPhase(socket.connected ? 'online' : 'connecting');
+     renderConnectionState();
+     if (socket.connected) syncOutboxView();
+-    else socket.connect();
++    else if (!sessionRecovery) socket.connect();
+   });
+   document.addEventListener('visibilitychange', () => {
+     // 切后台用 markSeen 而**不是** markEntered：用户可能刚长按标了「稍后再看」
+@@ -1666,23 +1675,7 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+   // 已注册设备优先用服务端签发的专属凭证，只有拿不到时才回落到注册口令。这样维护者轮换
+   // 注册口令时只会阻断新设备，不会把这台设备踢下线。
+   async function establishAuthSession(token) {
+-    const deviceSecret = localStorage.getItem('codex_device_secret');
+-    const headers = { 'x-device-token': deviceToken };
+-    if (deviceSecret && !token) headers['x-device-secret'] = deviceSecret;
+-    else headers['x-auth-token'] = token || '';
+-
+-    const response = await fetch('/auth/session', {
+-      method: 'POST',
+-      credentials: 'same-origin',
+-      headers,
+-    });
+-    if (!response.ok) throw new Error('访问口令不正确，请重试。');
+-    const body = await response.json();
+-    // 只在注册那一次会回签。凭证泄露的代价与 deviceToken 相同，两者已经并列存在同一处。
+-    if (typeof body?.deviceSecret === 'string') {
+-      localStorage.setItem('codex_device_secret', body.deviceSecret);
+-    }
+-    return body;
++    return deviceSession.establish(token);
+   }
+ 
+   function showAuthPrompt(message = '') {
+@@ -1712,8 +1705,12 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+       deviceAuth.classList.add('show');
+     } else if (payload.status === 'approved') {
+       deviceAuth.classList.remove('show');
++      // First enrollment did not issue a secret while pending. Obtain it
++      // through the existing registration endpoint after real approval.
++      void deviceSession.approved().catch(() => {});
+     } else if (payload.status === 'denied') {
+       deviceAuth.classList.add('show');
++      deviceSession.clearPending();
+       deviceIdDisplay.textContent = '已被拒绝';
+     }
+   }
+@@ -2578,12 +2575,14 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
          <div class="native-row-title">${escHtml(device.deviceRef)}${device.current ? '（本机）' : ''}</div>
          <div class="native-row-meta">最近活跃 ${escHtml(fmt(device.lastSeenAt))} · 首次接入 ${escHtml(fmt(device.approvedAt))}</div>
          <div class="native-row-meta">${escHtml(device.ip || '来源未知')} · 推送${device.pushSubscribed ? '已订阅' : '未订阅'}</div>
@@ -32,7 +134,7 @@ index e13f8af..e88ad4d 100644
            // 撤销会立刻断开那台设备并清掉它的推送绑定，不可逆，所以要确认。
            const ok = await confirmDialog.confirm({
              title: '撤销设备',
-@@ -2592,7 +2594,7 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+@@ -2592,7 +2591,7 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
              danger: true,
            });
            if (!ok) return;
@@ -41,7 +143,7 @@ index e13f8af..e88ad4d 100644
              if (!res?.ok) return appendSystem(res?.error || '撤销失败', true);
              appendSystem(`已撤销设备 ${deviceRef}`);
              loadDevicesPanel();
-@@ -3605,6 +3607,11 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+@@ -3605,6 +3604,11 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
    }
  
    function handlePendingDevices(payload) {
@@ -53,7 +155,7 @@ index e13f8af..e88ad4d 100644
      const devices = payload.devices || [];
      if (devices.length === 0) {
        pendingPanel.classList.remove('show');
-@@ -3614,7 +3621,7 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+@@ -3614,7 +3618,7 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
      pendingPanel.classList.add('show');
      pendingPanel.innerHTML = devices.map(d =>
        `<div class="pending-device">
@@ -62,7 +164,7 @@ index e13f8af..e88ad4d 100644
          <div class="pending-btns">
            <button class="approve-btn" data-id="${escHtml(d.deviceId)}">批准</button>
            <button class="deny-btn" data-id="${escHtml(d.deviceId)}">拒绝</button>
-@@ -3622,10 +3629,10 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
+@@ -3622,10 +3626,10 @@ import { installClientErrorReporting } from '/js/net/client-log.js';
        </div>`
      ).join('');
      pendingPanel.querySelectorAll('.approve-btn').forEach(btn => {
@@ -75,6 +177,73 @@ index e13f8af..e88ad4d 100644
      });
    }
  
+diff --git a/public/js/util/device-session.js b/public/js/util/device-session.js
+new file mode 100644
+index 0000000..15aadd9
+--- /dev/null
++++ b/public/js/util/device-session.js
+@@ -0,0 +1,61 @@
++// Existing enrollment and device-secret flows; never generate a new device ID
++// or grant trust here. The enrollment token is optionally retained in memory
++// just until the first approval, for at most five minutes.
++export function createDeviceSession({ storage, deviceToken, fetcher, now = Date.now }) {
++  let pending = null;
++  let renewing = false;
++  let attempted = false;
++  let clearTimer;
++  function clearPending() {
++    pending = null;
++    clearTimeout(clearTimer);
++  }
++  async function establish(token = '', firstOnly = false) {
++    const secret = storage.getItem('codex_device_secret');
++    const headers = { 'x-device-token': deviceToken };
++    if (secret && !token) headers['x-device-secret'] = secret;
++    else headers['x-auth-token'] = token;
++    if (firstOnly) headers['x-device-enrollment-initial'] = '1';
++    const res = await fetcher('/auth/session', { method: 'POST', credentials: 'same-origin', headers });
++    if (!res.ok) {
++      const error = Error('访问口令不正确，请重试。');
++      error.status = res.status;
++      throw error;
++    }
++    const body = await res.json();
++    if (typeof body?.deviceSecret === 'string') {
++      storage.setItem('codex_device_secret', body.deviceSecret);
++    }
++    clearPending();
++    if (token && !firstOnly && !body?.deviceSecret) {
++      pending = { token, expires: now() + 300000 };
++      clearTimer = setTimeout(clearPending, 300000);
++      clearTimer.unref?.();
++    }
++    return body;
++  }
++  async function approved() {
++    const enrollment = pending;
++    clearPending();
++    if (!enrollment || now() >= enrollment.expires) return false;
++    // A different tab may already have obtained a valid secret. Prefer it;
++    // don't rotate it merely because an approval notification arrived.
++    if (storage.getItem('codex_device_secret')) {
++      try { await establish(); return true; }
++      catch (error) { if (error.status !== 401) throw error; }
++    }
++    try {
++      const body = await establish(enrollment.token, true);
++      return typeof body?.deviceSecret === 'string';
++    } finally { clearPending(); }
++  }
++  async function recover() {
++    if (renewing || attempted || !storage.getItem('codex_device_secret')) return false;
++    attempted = true;
++    renewing = true;
++    try { await establish(); return true; }
++    catch { return false; }
++    finally { renewing = false; }
++  }
++  return { establish, approved, recover, clearPending, connected: () => { attempted = false; } };
++}
 diff --git a/scripts/device.js b/scripts/device.js
 index 8622db9..ec0895a 100644
 --- a/scripts/device.js
@@ -150,7 +319,7 @@ index 8622db9..ec0895a 100644
      case 'help':
      default:
 diff --git a/server.js b/server.js
-index d7293bd..b4410b3 100644
+index d7293bd..96457b3 100644
 --- a/server.js
 +++ b/server.js
 @@ -44,7 +44,9 @@ import {
@@ -308,7 +477,18 @@ index d7293bd..b4410b3 100644
      ...subscription,
      createdAt: Number.isFinite(value.createdAt) ? value.createdAt : now,
      updatedAt: Number.isFinite(value.updatedAt) ? value.updatedAt : now,
-@@ -849,6 +878,7 @@ app.get('/push/vapid-public-key', (_req, res) => {
+@@ -793,7 +822,9 @@ app.post('/auth/session', (req, res) => {
+   // 凭证，撤销与轮换的语义会变得没法讲清楚。
+   // 设备已被批准且还没有专属凭证时签发一次。仍是 pending 的设备拿不到——它本来也做不了
+   // 任何事，先经过人工批准这一关。
+-  const issuedSecret = bySecret ? null : issueDeviceSecret(deviceToken);
++  const issuedSecret = bySecret ? null : issueDeviceSecret(deviceToken, {
++    firstOnly: req.headers['x-device-enrollment-initial'] === '1',
++  });
+   res.setHeader('Cache-Control', 'no-store');
+   res.setHeader('Set-Cookie', sessionCookie(session.token, req));
+   appendSecurityAudit({
+@@ -849,6 +880,7 @@ app.get('/push/vapid-public-key', (_req, res) => {
  });
  app.post('/push/subscribe', httpAuth, approvedPushDevice, express.json({ limit: '4kb' }), (req, res) => {
    if (!pushEnabled) return res.status(503).json({ error: 'push not configured' });
@@ -316,7 +496,7 @@ index d7293bd..b4410b3 100644
    const normalized = normalizePushSubscription(req.body);
    if (!normalized) return res.status(400).json({ error: 'invalid_subscription' });
    const existingForDevice = pushSubscriptions.find(s => s.deviceToken === req.deviceToken);
-@@ -861,6 +891,7 @@ app.post('/push/subscribe', httpAuth, approvedPushDevice, express.json({ limit:
+@@ -861,6 +893,7 @@ app.post('/push/subscribe', httpAuth, approvedPushDevice, express.json({ limit:
    const now = Date.now();
    const subscription = {
      deviceToken: req.deviceToken,
@@ -324,7 +504,7 @@ index d7293bd..b4410b3 100644
      endpoint: normalized.endpoint,
      keys: normalized.keys,
      createdAt: Number.isFinite(previous?.createdAt) ? previous.createdAt : now,
-@@ -952,7 +983,7 @@ function approveDeviceAccess(deviceToken, {
+@@ -952,7 +985,7 @@ function approveDeviceAccess(deviceToken, {
    actorToken = null,
  } = {}) {
    if (typeof deviceToken !== 'string' || !deviceToken) return false;
@@ -333,7 +513,7 @@ index d7293bd..b4410b3 100644
      appendSecurityAudit({
        event: 'device_access',
        action: 'approve',
-@@ -991,6 +1022,7 @@ function disconnectDeviceSockets(deviceToken, { preserveLocalSockets = false } =
+@@ -991,6 +1024,7 @@ function disconnectDeviceSockets(deviceToken, { preserveLocalSockets = false } =
  function revokeDeviceAccess(deviceToken, {
    removeTrust = false,
    preserveLocalSockets = false,
@@ -341,7 +521,7 @@ index d7293bd..b4410b3 100644
    source = 'unknown',
    actorToken = null,
  } = {}) {
-@@ -1002,12 +1034,13 @@ function revokeDeviceAccess(deviceToken, {
+@@ -1002,12 +1036,13 @@ function revokeDeviceAccess(deviceToken, {
      socket.deviceApproved = false;
    }
    const revokedSessions = revokeAuthSessionsForDevice(deviceToken);
@@ -357,7 +537,7 @@ index d7293bd..b4410b3 100644
      ...(trustPersisted ? {} : { reason: 'persist_failed' }),
      source,
      subjectRef: securityRef(deviceToken),
-@@ -1015,11 +1048,20 @@ function revokeDeviceAccess(deviceToken, {
+@@ -1015,11 +1050,20 @@ function revokeDeviceAccess(deviceToken, {
      revokedSessions,
      pushRemoved,
    });
@@ -380,7 +560,7 @@ index d7293bd..b4410b3 100644
  }
  
  function broadcastPendingDevices() {
-@@ -1120,7 +1162,7 @@ function stopTrustedDevicesWatcher() {
+@@ -1120,7 +1164,7 @@ function stopTrustedDevicesWatcher() {
  }
  
  // TTY 回车一键审批
@@ -389,8 +569,16 @@ index d7293bd..b4410b3 100644
    process.stdin.setEncoding('utf8');
    process.stdin.on('data', data => {
      const text = data.trim().toLowerCase();
-@@ -1204,7 +1246,7 @@ io.use(async (socket, next) => {
+@@ -1202,9 +1246,15 @@ io.use(async (socket, next) => {
+           return next(new Error('pairing_capacity'));
+         }
          socket.deviceApproved = false;
++        // A reconnect of an already waiting identity is not a new request.
++        // A real deny/revoke removes the row; subsequent requests must use a
++        // new generation. Preserve the existing application only in the
++        // managed single-writer mode.
++        if (process.env.CODEX_DEVICE_ADMIN === '1' &&
++            pendingDevices.some(device => device.deviceToken === deviceToken)) return next();
          const ip = clientIp(socket.handshake.address);
          const ua = socket.handshake.headers['user-agent'] || 'Unknown';
 -        addPendingDevice(deviceToken, { ip, userAgent: ua });
@@ -398,7 +586,7 @@ index d7293bd..b4410b3 100644
          broadcastPendingDevices();
  
          console.log('\n==================================================');
-@@ -1212,7 +1254,7 @@ io.use(async (socket, next) => {
+@@ -1212,7 +1262,7 @@ io.use(async (socket, next) => {
          console.log(`   设备 ID: ${deviceToken || '（未提供）'}`);
          console.log(`   来自 IP: ${ip}`);
          console.log(`   User-Agent: ${ua}`);
@@ -407,7 +595,7 @@ index d7293bd..b4410b3 100644
            console.log(`   -> 按【回车键】一键同意此设备`);
            console.log(`   -> 输入【deny】拒绝此设备`);
          } else {
-@@ -1865,9 +1907,14 @@ io.on('connection', socket => {
+@@ -1865,9 +1915,14 @@ io.on('connection', socket => {
    });
  
    on(socket, 'devices:list', (_payload = {}, ack) => {
@@ -423,7 +611,7 @@ index d7293bd..b4410b3 100644
          deviceRef: record.deviceToken.slice(0, 16),
          ip: record.ip,
          userAgent: record.userAgent,
-@@ -1882,6 +1929,13 @@ io.on('connection', socket => {
+@@ -1882,6 +1937,13 @@ io.on('connection', socket => {
    // devices:list 只回 16 位引用，不把完整 token 发给浏览器。撤销因此也要按引用来，
    // 否则界面上看得到、却撤不掉。引用由服务端解析回完整 token，客户端始终不需要知道它。
    on(socket, 'devices:revoke', (payload = {}, ack) => {
@@ -437,7 +625,7 @@ index d7293bd..b4410b3 100644
      const deviceRef = typeof payload?.deviceRef === 'string' ? payload.deviceRef : '';
      const matches = getTrustedDevices()
        .map(record => record.deviceToken)
-@@ -3033,6 +3087,13 @@ io.on('connection', socket => {
+@@ -3033,6 +3095,13 @@ io.on('connection', socket => {
  
    // 已信任设备远程审批待批设备
    on(socket, 'user:approveDevice', (payload, ack) => {
@@ -451,7 +639,7 @@ index d7293bd..b4410b3 100644
      const deviceId = payload?.deviceId;
      if (typeof deviceId !== 'string' || !deviceId) {
        ackError(ack, new Error('invalid_device_id'));
-@@ -3056,6 +3117,13 @@ io.on('connection', socket => {
+@@ -3056,6 +3125,13 @@ io.on('connection', socket => {
    });
  
    on(socket, 'user:denyDevice', (payload, ack) => {
@@ -465,7 +653,7 @@ index d7293bd..b4410b3 100644
      const deviceId = payload?.deviceId;
      if (typeof deviceId !== 'string' || !deviceId) {
        ackError(ack, new Error('invalid_device_id'));
-@@ -3115,9 +3183,38 @@ function scheduleStatusRefresh() {
+@@ -3115,9 +3191,38 @@ function scheduleStatusRefresh() {
  }
  
  // ---- 启动 ----
@@ -505,7 +693,7 @@ index d7293bd..b4410b3 100644
    httpServer.listen(PORT, HOST, () => {
      const displayHost = HOST === '0.0.0.0' ? 'localhost' : HOST;
      const address = httpServer.address();
-@@ -3162,7 +3259,9 @@ export function startServer() {
+@@ -3162,7 +3267,9 @@ export function startServer() {
  }
  
  export function stopServer(callback) {
@@ -515,7 +703,7 @@ index d7293bd..b4410b3 100644
    clearInterval(statusRefreshTimer);
    statusRefreshTimer = null;
    clearInterval(pruneUploadsTimer);
-@@ -3185,11 +3284,12 @@ export function stopServer(callback) {
+@@ -3185,11 +3292,12 @@ export function stopServer(callback) {
    authSessions.clear();
    appServerHost?.dispose();
    appServerHost = null;
@@ -534,17 +722,17 @@ index d7293bd..b4410b3 100644
  if (shouldStartServer) startServer();
 diff --git a/src/auth/device-admin.js b/src/auth/device-admin.js
 new file mode 100644
-index 0000000..1bdf740
+index 0000000..19c5c76
 --- /dev/null
 +++ b/src/auth/device-admin.js
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,194 @@
 +// Local device administration, Linux only. Uses the existing live device store.
 +// The service account is the trust boundary; do not share this socket with web clients.
 +import net from 'node:net';
 +import { spawnSync } from 'node:child_process';
 +import { constants, openSync, closeSync, fstatSync, lstatSync, unlinkSync, chmodSync, realpathSync } from 'node:fs';
 +import { join, resolve } from 'node:path';
-+import { randomBytes, createHmac } from 'node:crypto';
++import { randomBytes, createHmac, createHash } from 'node:crypto';
 +import { mkdirBounded } from '../files/file-security.js';
 +
 +const PYTHON = '/usr/bin/python3';
@@ -585,7 +773,7 @@ index 0000000..1bdf740
 +}
 +
 +export const adminPath = dataDir => join(dataDir, 'device-admin.sock');
-+export const DEVICE_ADMIN_PROTOCOL = 'aam-device-admin/2';
++export const DEVICE_ADMIN_PROTOCOL = 'aam-device-admin/3';
 +const failure = (error, outcome = 'failed', persistence = 'not_attempted', runtime = 'not_attempted', push = 'not_attempted') =>
 +  ({ ok: false, error, outcome, persistence, runtime, push });
 +const stamp = n => Number.isSafeInteger(n) && n > 0 ? n : null;
@@ -598,12 +786,37 @@ index 0000000..1bdf740
 +  if (/Linux/i.test(ua)) return 'linux';
 +  return 'unknown';
 +}
++// Classification is deliberately coarse and display-only. Check variants
++// before Chrome/Safari because Chromium and iOS UAs contain both strings.
++export function browserType(ua) {
++  if (typeof ua !== 'string') return 'unknown';
++  if (/Edg(?:e|A|iOS)?\//i.test(ua)) return 'edge';
++  if (/OPR\/|Opera\//i.test(ua)) return 'opera';
++  if (/SamsungBrowser\//i.test(ua)) return 'samsung';
++  if (/Firefox\/|FxiOS\//i.test(ua)) return 'firefox';
++  if (/; wv\)|Version\/4\.0.*Chrome\//i.test(ua)) return 'unknown';
++  if (/Chrome\/|CriOS\//i.test(ua)) return 'chrome';
++  if (/Version\/[\d.]+.*Safari\//i.test(ua)) return 'safari';
++  return 'unknown';
++}
++export function noteKey(row) {
++  // Stable per grant, not per process. Old grants without a generation
++  // need a valid credential hash and timestamp; otherwise no safe key.
++  const gen = row.authorizationGeneration;
++  const binding = typeof gen === 'string' && /^[0-9a-f]{32}$/.test(gen)
++    ? ['generation', gen]
++    : stamp(row.approvedAt) && typeof row.secretHash === 'string' && HEX.test(row.secretHash)
++      ? ['legacy-credential', row.approvedAt, row.secretHash] : null;
++  if (!binding) return null;
++  return createHash('sha256').update(JSON.stringify(['aam-note-key/1', row.deviceToken, ...binding])).digest('hex');
++}
 +export function createDeviceProtocol({ snapshot, mutate, pushStatus }) {
 +  const key = randomBytes(32);
 +  const mac = (domain, value) => createHmac('sha256', key).update(domain).update('\0').update(value).digest('hex');
 +  const ref = id => mac('device', id);
 +  const view = (row, pending, cli) => ({
-+    ref: ref(row.deviceToken), deviceType: deviceType(row.userAgent),
++    ref: ref(row.deviceToken), deviceType: deviceType(row.userAgent), browserType: browserType(row.userAgent),
++    noteKey: pending ? null : noteKey(row),
 +    requestedAt: pending ? stamp(row.ts) : null, approvedAt: pending ? null : stamp(row.approvedAt),
 +    lastSeenAt: pending ? null : stamp(row.lastSeenAt) ?? stamp(row.approvedAt),
 +    ...(cli ? { deviceToken: row.deviceToken } : {}),
@@ -708,7 +921,7 @@ index 0000000..1bdf740
 +  });
 +}
 diff --git a/src/auth/devices.js b/src/auth/devices.js
-index a351bea..77681e6 100644
+index a351bea..7be0ca1 100644
 --- a/src/auth/devices.js
 +++ b/src/auth/devices.js
 @@ -22,6 +22,8 @@ let lastPendingSignature = null;
@@ -796,12 +1009,16 @@ index a351bea..77681e6 100644
    };
  }
  
-@@ -143,10 +153,11 @@ function hashSecret(secret) {
- export function issueDeviceSecret(deviceToken) {
+@@ -140,13 +150,14 @@ function hashSecret(secret) {
+ // 共享 token 是**注册凭证**，只在新设备首次接入时用一次；此后设备用这里签发的专属凭证。
+ // 这样轮换共享 token 只阻断新设备注册，已注册的设备不受影响——现状是改 AUTH_TOKEN 要
+ // 重启且所有人重登，与 R-SEC-1 想要的方向相反。
+-export function issueDeviceSecret(deviceToken) {
++export function issueDeviceSecret(deviceToken, { firstOnly = false } = {}) {
    loadTrustedDevices({ force: true });
    const record = trustedDevices.get(deviceToken);
 -  if (!record) return null;
-+  if (!record || trustedLoadFailed) return null;
++  if (!record || trustedLoadFailed || (firstOnly && record.secretHash)) return null;
 +  const oldHash = record.secretHash;
    const secret = randomBytes(32).toString('base64url');
    record.secretHash = hashSecret(secret);

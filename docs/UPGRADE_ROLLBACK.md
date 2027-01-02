@@ -4,7 +4,7 @@
 |---|---|
 | Codex Mobile | 0.1.0，a6a8c7fe61b016985848271ea0edb0fc83a80988 |
 | 上游树 | 2f4f13b9119a1cdfdbcd22d725f973cea67d74ae |
-| 补丁 SHA-256 | 63f806a2e071494db6dc5bfa471a72f9f05e67325afeaae154dbec0bdef9eb52 |
+| 补丁 SHA-256 | 2c0bdee2d30b6aeef7a4e3e7c6b0545f4031c01026330f0ea47786f2360eaa2b |
 | P4.1 实机 | Node 24.24.0、npm 11.21.3、Python 3.11.2、systemd 252、fnpack 1.3.3 |
 | AAM | P4.2 候选，源码指纹见 build-info.json |
 
@@ -67,3 +67,20 @@ helper 按对应生成目录安装，勿手工替换文本或使用其他 profil
    停用或使用经评审的兼容路径，等待人工处理。
 
 全过程不得启用生产写门禁。未验证的升级/降级不得承诺无损。
+
+
+### V1.1 instruction 23 note metadata and upstream patch transition
+
+Do not apply the v3 patch over v2. Prepare a separate clean copy of the fixed
+upstream tree, verify its fingerprint, apply/verify v3 and use the documented
+approved stop/switch procedure; keep authorization data unchanged. The v2
+helper and v3 upstream (or reverse) are incompatible and fail closed. Retain
+the previous reviewed artifact and original patch for source rollback. An
+upgrade/rollback invalidates production approval; reauthorize only after
+reviewing the new artifact, never restore a previous run permit.
+
+AAM notes reside in the platform's package variable directory
+`TRIM_PKGVAR/device-notes.json` (owner-only). Back up separately if desired,
+without copying auth files. Platform removal of package data may delete notes;
+an older AAM ignores this metadata. Never restore revoked credentials or
+copy notes between unrelated installations. Orphan notes cannot grant access.

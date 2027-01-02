@@ -108,6 +108,7 @@ class ProductionGateTests(unittest.TestCase):
 
     def query(self):
         data=listing()
+        data['pending'] = [{**RECORD, 'browserType': 'unknown', 'noteKey': None}]
         data.update(mode='live',push='confirmed',
                     capabilities=(HELPER.LIVE_CAPABILITIES if HELPER.write_gate() else HELPER.CAPABILITIES))
         return data
