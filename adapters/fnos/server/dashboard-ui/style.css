@@ -46,3 +46,6 @@ p[role=status] { overflow-wrap:anywhere; }
   dialog { max-width: min(26rem, calc(100% - 3rem)); border:1px solid #a4abb3; border-radius:6px; }
   @media(max-width:380px) { body { margin:12px; } .device-row { align-items:stretch; } .device-actions { width:100%; } }
 
+
+.device-note { overflow-wrap:anywhere; }
+#device-note-input { box-sizing:border-box; width:100%; margin:.5rem 0; padding:.5rem; }

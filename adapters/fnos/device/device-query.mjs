@@ -63,8 +63,19 @@ function kind(ua) {
   if (/Linux/i.test(ua)) return 'linux';
   return 'unknown';
 }
+function browserType(ua) {
+  if (typeof ua !== 'string') return 'unknown';
+  if (/Edg(?:e|A|iOS)?\//i.test(ua)) return 'edge';
+  if (/OPR\/|Opera\//i.test(ua)) return 'opera';
+  if (/SamsungBrowser\//i.test(ua)) return 'samsung';
+  if (/Firefox\/|FxiOS\//i.test(ua)) return 'firefox';
+  if (/; wv\)|Version\/4\.0.*Chrome\//i.test(ua)) return 'unknown';
+  if (/Chrome\/|CriOS\//i.test(ua)) return 'chrome';
+  if (/Version\/[\d.]+.*Safari\//i.test(ua)) return 'safari';
+  return 'unknown';
+}
 function project(row, pending) {
-  return { ref: mac('device', row.deviceToken), deviceType: kind(row.userAgent),
+  return { ref: mac('device', row.deviceToken), deviceType: kind(row.userAgent), browserType: browserType(row.userAgent),
     requestedAt: pending ? stamp(row.ts) : null,
     approvedAt: pending ? null : stamp(row.approvedAt),
     lastSeenAt: pending ? null : stamp(row.lastSeenAt) ?? stamp(row.approvedAt) };

@@ -21,7 +21,7 @@ if node:
                        encoding='utf-8', check=True)
     print('Embedded JavaScript syntax: passed')
     for script in ('adapters/fnos/device/device-query.mjs', 'tests/upstream-device-cli.mjs',
-                   'tests/upstream-device-admin.mjs', 'tests/upstream-device-recovery.mjs'):
+                   'tests/upstream-device-admin.mjs', 'tests/upstream-device-recovery.mjs', 'tests/upstream-device-identity.mjs'):
         subprocess.run([node, '--check', str(ROOT / script)], check=True)
     for script in (ROOT / 'adapters/fnos/server').glob('*-ui/*.mjs'):
         subprocess.run([node, '--check', str(script)], check=True)

@@ -23,7 +23,7 @@ WORKER = gate.HELPER_DIR/'production_gate_config.py'
 DEVICE_SOCKET = '/run/codex-mobile-link-device.sock'
 HELPER_UNIT = 'codex-mobile-link-device.service'
 UPSTREAM = 'a6a8c7fe61b016985848271ea0edb0fc83a80988'
-PATCH = '63f806a2e071494db6dc5bfa471a72f9f05e67325afeaae154dbec0bdef9eb52'
+PATCH = '2c0bdee2d30b6aeef7a4e3e7c6b0545f4031c01026330f0ea47786f2360eaa2b'
 ERRORS = (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError,
           RecursionError, subprocess.SubprocessError, RuntimeError)
 

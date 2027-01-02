@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from linkprobe import PORT, public_addresses, websocket_ready
 import production_gate
+import device_notes
 
 LOADED_GATE_CODE_SHA256 = production_gate.digest(Path(__file__).read_bytes())
 
@@ -142,18 +143,28 @@ def device_request(request, origin=None):
         if caps == writable and not http_write_gate():
             result['capabilities'] = readonly
         seen = set()
+        note_keys = set()
         for state in ('pending', 'authorized'):
             rows = result[state]
             if not isinstance(rows, list) or len(rows) > 256:
                 return unavailable()
             for row in rows:
-                if (not isinstance(row, dict) or set(row) != {'ref', 'deviceType', 'requestedAt', 'approvedAt', 'lastSeenAt'}
+                base = {'ref', 'deviceType', 'requestedAt', 'approvedAt', 'lastSeenAt'}
+                fields = base | {'browserType', 'noteKey'} if live else base | {'browserType'}
+                if (not isinstance(row, dict) or (set(row) != fields and (live or set(row) != base))
+                        or row.get('browserType', 'unknown') not in ('unknown','chrome','edge','safari','firefox','opera','samsung')
+                        or (row.get('noteKey') is not None and (state == 'pending' or not device_hex(row['noteKey'])))
                         or not device_hex(row['ref']) or row['ref'] in seen
                         or row['deviceType'] not in ('unknown', 'android', 'ios', 'windows', 'mac', 'linux')
                         or any(row[k] is not None and (type(row[k]) is not int or not 0 < row[k] <= 9007199254740991)
                                for k in ('requestedAt', 'approvedAt', 'lastSeenAt'))):
                     return unavailable()
                 seen.add(row['ref'])
+                key = row.get('noteKey')
+                if key is not None:
+                    if key in note_keys:
+                        return unavailable()
+                    note_keys.add(key)
         return result
     except TimeoutError:
         return unavailable('timeout')
@@ -227,6 +238,8 @@ class Handler(BaseHTTPRequestHandler):
                     all(result['capabilities'].get(k) is True for k in DEVICE_ACTIONS))
                 if authorization is not None:
                     result['authorization'] = authorization
+            elif result['ok']:
+                result = device_notes.enrich(result)
             self.device_respond(result)
         elif device_path(self.path) in DEVICE_ASSETS:
             self.respond(200, DEVICE_ASSETS[device_path(self.path)], 'text/javascript; charset=utf-8')
@@ -267,20 +280,45 @@ class Handler(BaseHTTPRequestHandler):
             if len(raw) != size:
                 raise ValueError('short body')
             payload = device_decode(raw)
-            if (not isinstance(payload, dict) or set(payload) != {'ref', 'revision'}
+            expected = {'ref', 'revision', 'note'} if action == 'note' else {'ref', 'revision'}
+            if (not isinstance(payload, dict) or set(payload) != expected
+                    or (action == 'note' and not device_notes.valid_note(payload['note']))
                     or not device_hex(payload['ref']) or not device_hex(payload['revision'])):
                 raise ValueError('invalid fields')
         except (OSError, ValueError, TypeError, UnicodeError, RecursionError):
             return self.device_respond(device_error('invalid_request'))
+        if action == 'note':
+            return self.note_post(payload)
         request = {'action': action, **payload}
         if production_gate.PROFILE == 'production':
             self.device_respond(device_request(request, origin=self.headers.get('Origin')))
         else:
             self.device_respond(device_request(request))
 
+    def note_post(self, payload):
+        # Local metadata only. Keep the existing exact Origin, administrator
+        # and production TLS/gate checks. Never forward a note to the helper.
+        origin = self.headers.get('Origin')
+        if not http_write_gate(origin, mutation=True):
+            return self.device_respond(device_error('mutation_disabled', 'not_executed'))
+        snapshot = device_request({'action': 'list'})
+        if not snapshot['ok']:
+            return self.device_respond(snapshot)
+        row = next((r for r in snapshot['authorized'] if r['ref'] == payload['ref']), None)
+        if snapshot['revision'] != payload['revision'] or not row:
+            return self.device_respond(device_error('state_conflict'))
+        if (snapshot.get('mode') != 'live' or not snapshot['capabilities']['revoke']
+                or not row.get('noteKey') or not http_write_gate(origin, mutation=True)):
+            return self.device_respond(device_error('mutation_disabled', 'not_executed'))
+        try:
+            device_notes.update(row['noteKey'], payload['note'])
+        except (OSError, ValueError, TypeError, RecursionError):
+            return self.device_respond({'ok': False, 'error': 'note_unavailable', 'outcome': 'unknown'})
+        self.device_respond({'ok': True, 'outcome': 'success'})
+
     def do_POST(self):
         path = device_path(self.path)
-        if path in tuple(DEVICE_BASE + '/' + action for action in DEVICE_ACTIONS):
+        if path in tuple(DEVICE_BASE + '/' + action for action in (*DEVICE_ACTIONS, "note")):
             return self.device_post(path.rsplit('/', 1)[1])
         if (not self.is_admin() or self.headers.get_all('X-Codex-Link-Repair') != ['1']
                 or self.headers.get('Sec-Fetch-Site') not in (None, 'same-origin')):

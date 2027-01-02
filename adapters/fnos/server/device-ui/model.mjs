@@ -9,7 +9,7 @@ export function sortSnapshot(snapshot) {
     authorized:sorted(snapshot.authorized,row=>time(row.lastSeenAt)||time(row.approvedAt))};
 }
 
-export function createDeviceModel(api, notify, confirm) {
+export function createDeviceModel(api, notify, confirm, editNote) {
   let state=null, busy=false, unavailable=false, message=null, authorization=null;
   const emit=()=>notify({state,busy,unavailable,message,authorization});
   const allowed=(snapshot,action,ref)=>snapshot?.capabilities[action]===true &&
@@ -23,6 +23,23 @@ export function createDeviceModel(api, notify, confirm) {
       if (busy) return;
       busy=true;emit();
       try { await read(); } finally {busy=false;emit();}
+    },
+    async edit(ref) {
+      const row=state?.authorized.find(r=>r.ref===ref);
+      if(busy||unavailable||!row?.noteEditable||state.capabilities.revoke!==true||!editNote)return;
+      const revision=state.revision;
+      busy=true;message=null;emit();
+      try {
+        const value=await editNote(row);
+        if(value===null)return;
+        if(!await read()){message={outcome:'not_executed'};return;}
+        if(state.revision!==revision||state.capabilities.revoke!==true||!state.authorized.some(r=>r.ref===ref&&r.noteEditable)){
+          message={outcome:'conflict'};return;
+        }
+        try{message=await api.note(ref,revision,value);}
+        catch{message={outcome:'note_unknown'};}
+        await read();
+      }finally{busy=false;emit();}
     },
     async operate(action,ref) {
       if (busy || unavailable || !allowed(state,action,ref)) return;

@@ -67,3 +67,16 @@
 3. 公共管理界面：按适配器能力显示可用操作，不要求所有服务都有设备审批。
 
 这些边界是设计方向，尚未形成稳定 API。
+
+
+### V1.1 device identity and metadata (instruction 23)
+
+The pinned upstream remains the only authentication/authorization backend.
+The Codex Mobile adapter v3 projects coarse browser type and a private
+grant-bound note key; AAM HTTP validates the projection, strips the stable
+key from all browser responses and coordinates metadata updates. The isolated
+`device_notes.py` module owns package-local display metadata only, using
+fnOS persistent `TRIM_PKGVAR`; it does not import, read or modify the upstream
+auth store. The UI uses only current ref/revision for requests, the same
+administrator/CSRF checks and dual write gates. No hardware fingerprinting
+or cross-origin identity linking. See [identity investigation](DEVICE_IDENTITY.md).

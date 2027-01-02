@@ -210,7 +210,7 @@ class DeviceHelperTests(unittest.TestCase):
         conn.__enter__ = Mock(return_value=conn)
         conn.__exit__ = Mock(return_value=False)
         conn.getsockopt.return_value = struct.pack('3i', 2, 1000, 1000)
-        body = {**listing(), 'protocol': HELPER.PROTOCOL, 'push': 'confirmed', 'capabilities': HELPER.LIVE_CAPABILITIES}
+        body = {**listing(), 'pending': [{**RECORD, 'browserType': 'chrome', 'noteKey': None}], 'protocol': HELPER.PROTOCOL, 'push': 'confirmed', 'capabilities': HELPER.LIVE_CAPABILITIES}
         with patch.dict('os.environ', {'AAM_DEVICE_ADMIN_REVIEW_QUERY': '1'}), \
                 patch.object(HELPER.os, 'getuid', return_value=1000), \
                 patch.object(HELPER, 'verify_patched', return_value=True), \
