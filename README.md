@@ -40,6 +40,10 @@ AAM simplifies remote access, connection diagnostics, login credential managemen
 - **Administrator access control and dual-layer write protection:** device mutations are disabled by default and require explicit, validated production authorization.
 - **Source-based FPK builds and manual installation:** build from complete source, verify integrity, and install on supported fnOS systems.
 
+### V1.1 development (not released)
+
+The V1.1 development branch adds modular management, restart-safe authorization recovery, device display notes, on-demand network addresses and IPv6 change monitoring, actual service certificate inspection, SAN/validity/chain diagnostics, reviewed public-root CA downloads (CER/PEM), public-certificate import preview, and in-app alerts. Certificate preview/download never installs trust or changes service certificates. See [network management](docs/NETWORK_MANAGEMENT.md) and [certificate management](docs/CERTIFICATE_MANAGEMENT.md). Target-system acceptance and formal release remain pending; the latest published release remains v1.0.2.
+
 ## Screenshots
 
 ### Pending devices
@@ -111,6 +115,7 @@ The internal app ID `codex-mobile-link` is preserved for compatibility. See [arc
 | --- | --- |
 | [Installation and Source Build](docs/INSTALLATION.md) | FPK build, prerequisites, integrity and manual installation |
 | [Deployment Guide](docs/DEPLOYMENT.md) | fnOS and external service configuration |
+| [Certificate Management (V1.1)](docs/CERTIFICATE_MANAGEMENT.md) | Read-only inspection, public CA download and alerts |
 | [Private CA and IPv6 HTTPS](docs/PRIVATE_CA_IPV6.md) | IP SAN certificates and scoped trust |
 | [Production Device Approval](docs/PRODUCTION_DEVICE_APPROVAL.md) | Helpers, runtime authorization and safe device operations |
 | [Upgrade and Rollback](docs/UPGRADE_ROLLBACK.md) | Version compatibility, upgrade and recovery |
@@ -127,7 +132,7 @@ Detailed implementation notes: [device approval design](docs/DEVICE_APPROVAL_DES
 | Version | Direction | Status |
 | --- | --- | --- |
 | V1.0 | Codex Mobile access management | Released (v1.0.2) |
-| V1.1 | Network, certificate diagnostics and access usability | Planned |
+| V1.1 | Network, certificate diagnostics and access usability | In development (not released) |
 | V1.2 | Certificate lifecycle and service management | Planned |
 | V1.3 | Unified AI agent access management | Planned |
 | V2.0 | Independent agent platform and mobile clients | Planned |

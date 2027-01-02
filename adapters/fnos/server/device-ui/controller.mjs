@@ -24,7 +24,7 @@ function editNote(row){
 }
 noteDialog.querySelector('#device-note-clear').addEventListener('click',()=>{noteDialog.querySelector('input').value='';});
 const render=createView(root,(action,ref)=>model.operate(action,ref),ref=>model.edit(ref));
-const model=createDeviceModel(createApi(),state=>{render(state);renderDeviceSummary(document,state);},confirm,editNote);
+const model=createDeviceModel(createApi(),state=>{render(state);renderDeviceSummary(document,state);if(!state.busy)document.dispatchEvent(new CustomEvent('aam:authorization',{detail:{authorization:state.authorization,deviceUnavailable:state.unavailable}}));},confirm,editNote);
 document.addEventListener('aam:page',event=>{if(event.detail==='devices')model.refresh();});
 root.querySelector('#device-refresh').addEventListener('click',()=>model.refresh());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)model.refresh();});

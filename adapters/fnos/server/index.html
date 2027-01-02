@@ -18,6 +18,7 @@
       <section class="card"><h2>Codex Mobile 连接</h2><p id="overview-health" role="status">正在检查…</p><p class="muted">HTTPS / WebSocket 联合检查</p></section>
       <section class="card"><h2>设备授权</h2><p id="overview-devices" role="status">正在读取…</p><p id="overview-capability" class="muted"></p><button type="button" data-go="devices">管理设备</button></section>
     </div>
+    <section class="card"><h2>异常提醒</h2><ul id="overview-alerts" class="network-list" aria-live="polite"><li>正在读取状态…</li></ul></section>
     <div id="overview-access">
       <section class="card" id="address-card">
         <h2>远程访问</h2>
@@ -83,15 +84,44 @@
     <div id="network-access"></div>
   </section>
   <section id="page-certificates" data-panel="certificates" aria-label="证书管理" hidden>
-    <section class="card"><h2>证书与可信连接</h2><p id="certificate-health" role="status">正在检查…</p><p class="muted">可在网络管理查看 TLS 验证结果；证书有效期、SAN 和信任链详细信息将在后续版本完善。</p>
+    <section class="card"><h2>证书与可信连接</h2><p id="certificate-health" role="status">正在检查…</p><p class="muted">检查实际服务证书、有效期、SAN 和 NAS 侧信任链；客户端信任需在终端实际核验。</p>
       <div class="actions"><button type="button" id="certificate-check">检查连接</button><button type="button" id="certificate-repair" disabled>修复证书或来源白名单</button></div>
-      <p class="muted">修复需要已配置的辅助服务，可能重载或重启服务。</p>
+      <p class="muted">修复需要已配置的辅助服务，可能替换 Codex Mobile 证书及 Origin 白名单、重载或重启服务；影响授权条件时须重新核验生产授权。</p>
+    </section>
+    <section class="card"><h2>实际服务证书</h2><p id="certificate-status" role="status">尚未检查</p>
+      <button type="button" id="certificate-check-now">检查证书</button><div id="certificate-details"></div>
+      <p class="muted">Agent 最多检查三个当前稳定公网 IPv6；飞牛入口需要管理员预先配置。IP 访问使用无 SNI 检查。NAS 侧验证不代表外网和客户端信任。</p>
+    </section>
+    <section class="card"><h2>公开根 CA</h2><div id="certificate-root"></div>
+      <div class="actions"><button type="button" id="certificate-cer" disabled>下载 CER</button><button type="button" id="certificate-pem" disabled>下载 PEM</button></div>
+      <p>导入前请通过独立渠道核对 SHA-256 指纹。仅安装经管理员确认的根 CA，不接受浏览器证书警告。</p>
+      <details><summary>终端信任安装说明</summary><ul>
+        <li>Windows：证书管理器 → 当前用户 → 受信任的根证书颁发机构，导入 CER。</li>
+        <li>iOS：安装管理员提供的证书描述文件后，在设置 → 通用 → 关于本机 → 证书信任设置中核验并启用该根 CA。</li>
+        <li>Android：设置 → 安全 → 加密与凭据 → 安装 CA 证书（菜单随系统版本变化）。部分应用不信任用户 CA。</li>
+        <li>macOS：钥匙串访问，导入至合适钥匙串，仅对已审核的 CA 配置所需信任。</li>
+        <li>Linux：按发行版信任库文档导入 PEM；部分浏览器使用独立证书库。</li>
+      </ul><p>如果终端无法验证，请停止使用该入口并核对证书配置，不关闭校验。</p></details>
+    </section>
+    <section class="card"><h2>已有证书检查</h2>
+      <label for="certificate-file">选择单张公开证书（CER / DER / PEM，最大 64 KiB）</label>
+      <input type="file" id="certificate-file" accept=".cer,.crt,.der,.pem,application/pkix-cert">
+      <button type="button" id="certificate-clear">清除预览</button><p id="certificate-import-status" role="status"></p>
+      <div id="certificate-preview"></div>
+      <p>仅临时解析和比对，不上传私钥、不安装信任、不替换服务证书。</p>
+      <details><summary>手动正式配置与回退</summary><ol>
+        <li>关闭生产设备审批写许可，备份现有证书及配置，核对新证书与实际访问 SAN、用途和签发链。</li>
+        <li>飞牛管理服务：使用系统设置 → 安全性 → 证书的官方入口导入服务器证书及其配对私钥，按服务配置切换证书，保留原证书以便回退。</li>
+        <li>Codex Mobile：由 NAS 管理员按部署指南在受控服务配置中更新证书；仅在已配置且确认影响范围时使用现有修复操作。</li>
+        <li>重新验证服务证书、终端信任、HTTPS 和 Origin；若授权条件变化，重新取得生产审批许可。失败时恢复原兼容证书并保持只读。</li>
+      </ol></details>
     </section>
   </section>
   <section id="page-settings" data-panel="settings" aria-label="系统设置" hidden>
     <section class="card"><h2>当前集成</h2><p>fnOS · Codex Mobile</p><p id="settings-capability" role="status">正在读取设备管理能力…</p><p class="muted">生产写权限由独立的管理员授权和双层门禁控制，本页不修改配置。</p></section>
   </section>
 </main>
+<script type="module" src="/app/codex-mobile-link/certificate-ui/controller.mjs"></script>
 <script type="module" src="/app/codex-mobile-link/dashboard-ui/controller.mjs"></script>
 <script type="module" src="/app/codex-mobile-link/device-ui/controller.mjs"></script>
 </html>

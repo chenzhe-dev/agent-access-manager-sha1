@@ -217,11 +217,17 @@ class P421Packaging(unittest.TestCase):
             self.assertIn('/app/aam-isolated-test',dashboard_api)
             self.assertNotIn('/app/codex-mobile-link',dashboard_api)
             for package in (prod,iso):
-                for name in ('host_network.py','network_monitor.py','agent_network.py','network-ui/api.mjs','network-ui/model.mjs','network-ui/view.mjs'):
+                for name in ('host_network.py','network_monitor.py','agent_network.py','network-ui/api.mjs','network-ui/model.mjs','network-ui/view.mjs','certificate_info.py','certificate_service.py','public_ca.py','certificate-ui/api.mjs','certificate-ui/view.mjs','certificate-ui/alerts.mjs','certificate-ui/controller.mjs'):
                     self.assertTrue((package/'app/server'/name).is_file(),name)
             network_api=(iso/'app/server/network-ui/api.mjs').read_text()
             self.assertIn('/app/aam-isolated-test/api/network/v1',network_api)
             self.assertNotIn('/app/codex-mobile-link',network_api)
+            certificate_api=(iso/'app/server/certificate-ui/api.mjs').read_text()
+            self.assertIn('/app/aam-isolated-test/api/certificates/v1',certificate_api)
+            self.assertNotIn('/app/codex-mobile-link',certificate_api)
+            self.assertIn('/etc/aam-isolated-test/public-root-ca.cer',(iso/'app/server/public_ca.py').read_text())
+            self.assertNotIn('/etc/agent-access-manager/public-root-ca.cer',(iso/'app/server/public_ca.py').read_text())
+            self.assertIn("'AAM_FNOS_HTTPS_ORIGIN'",(iso/'app/server/launch.py').read_text())
             self.assertNotIn('/run/codex-mobile-link-',(iso/'app/server/server.py').read_text())
             self.assertIn("env['AAM_DEVICE_ADMIN_TEST_WRITES']='0'",(iso/'app/server/launch.py').read_text())
             self.assertIn('isolated package path alias',(iso/'cmd/main').read_text())
