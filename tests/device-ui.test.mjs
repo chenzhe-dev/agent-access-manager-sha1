@@ -73,3 +73,18 @@ test('failed query never shows fabricated counts, disabled action never calls AP
  await h.model.refresh();assert.equal(h.last().state,null);await h.model.refresh();await h.model.operate('approve',ref);
  assert.equal(h.mutations.length,0);
 });
+
+test('sorting by requestedAt and lastSeenAt with approvedAt fallback, invalid last and stable ref tie',async()=>{
+ const a='a'.repeat(64), b='b'.repeat(64), c='c'.repeat(64), d='d'.repeat(64), e='e'.repeat(64);
+ const pending=[{...record(d,'ios'),requestedAt:null},{...record(c,'ios'),requestedAt:500},
+  {...record(b,'ios'),requestedAt:800},{...record(a,'ios'),requestedAt:800}];
+ const authorized=[{...record(d,'ios'),approvedAt:null,lastSeenAt:null},
+  {...record(c,'ios'),approvedAt:900,lastSeenAt:500},{...record(b,'ios'),approvedAt:800,lastSeenAt:null},
+  {...record(a,'ios'),approvedAt:300,lastSeenAt:800},{...record(e,'ios'),approvedAt:null,lastSeenAt:9000000000000000}];
+ const original=snapshot({pending,authorized});
+ const h=harness({states:[original,original,original]});await h.model.refresh();
+ const check=()=>{assert.deepEqual(h.last().state.pending.map(r=>r.ref),[a,b,c,d]);
+  assert.deepEqual(h.last().state.authorized.map(r=>r.ref),[a,b,c,d,e]);};
+ check();await h.model.refresh();check();await h.model.operate('approve',a);check();
+ assert.deepEqual(pending.map(r=>r.ref),[d,c,b,a]);assert.deepEqual(authorized.map(r=>r.ref),[d,c,b,a,e]);
+});

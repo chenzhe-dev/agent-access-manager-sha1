@@ -1,10 +1,21 @@
+const validTime=value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000;
+const time=value=>validTime(value)?value:0;
+function sorted(rows, timeOf) {
+  return [...rows].sort((a,b)=>timeOf(b)-timeOf(a)||(a.ref<b.ref?-1:a.ref>b.ref?1:0));
+}
+export function sortSnapshot(snapshot) {
+  return {...snapshot,
+    pending:sorted(snapshot.pending,row=>time(row.requestedAt)),
+    authorized:sorted(snapshot.authorized,row=>time(row.lastSeenAt)||time(row.approvedAt))};
+}
+
 export function createDeviceModel(api, notify, confirm) {
   let state=null, busy=false, unavailable=false, message=null;
   const emit=()=>notify({state,busy,unavailable,message});
   const allowed=(snapshot,action,ref)=>snapshot?.capabilities[action]===true &&
     (action==='revoke'?snapshot.authorized:snapshot.pending).some(row=>row.ref===ref);
   async function read() {
-    try { state=await api.list(); unavailable=false; return true; }
+    try { state=sortSnapshot(await api.list()); unavailable=false; return true; }
     catch { state=null; unavailable=true; return false; }
   }
   return {

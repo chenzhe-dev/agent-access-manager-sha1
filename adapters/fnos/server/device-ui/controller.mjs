@@ -1,6 +1,6 @@
 import {createApi} from './api.mjs';
 import {createDeviceModel} from './model.mjs';
-import {createView} from './view.mjs';
+import {createView,renderDeviceSummary} from './view.mjs';
 
 const root=document.querySelector('#device-management');
 const dialog=root.querySelector('#device-confirm');
@@ -12,7 +12,9 @@ function confirm(action,ref){
     dialog.showModal();
   });
 }
-const model=createDeviceModel(createApi(),createView(root,(action,ref)=>model.operate(action,ref)),confirm);
+const render=createView(root,(action,ref)=>model.operate(action,ref));
+const model=createDeviceModel(createApi(),state=>{render(state);renderDeviceSummary(document,state);},confirm);
+document.addEventListener('aam:page',event=>{if(event.detail==='devices')model.refresh();});
 root.querySelector('#device-refresh').addEventListener('click',()=>model.refresh());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)model.refresh();});
 setInterval(()=>{if(!document.hidden)model.refresh();},30000);

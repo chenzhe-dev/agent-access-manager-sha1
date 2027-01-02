@@ -137,7 +137,7 @@ AAM_ISOLATION
 def stage_isolated(package, p):
     for path in (package/'manifest', package/'app/ui/config',
                  package/'app/server/server.py', package/'app/server/index.html',
-                 package/'app/server/device-ui/api.mjs', package/'app/server/launch.py',
+                 package/'app/server/device-ui/api.mjs', package/'app/server/dashboard-ui/api.mjs', package/'app/server/launch.py',
                  package/'app/server/production_gate.py'):
         text = render(path.read_text(),p)
         if path.name == 'launch.py':

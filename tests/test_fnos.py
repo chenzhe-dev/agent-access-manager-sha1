@@ -80,7 +80,26 @@ class GatewayTests(unittest.TestCase):
         obj = handler(app.Handler, '/', ADMIN)
         obj.do_GET()
         self.assertEqual(obj.result[0], 200)
-        self.assertIn(b'/app/codex-mobile-link/copy-token', obj.result[1])
+        self.assertIn(b'id="copy-token"', obj.result[1])
+        self.assertIn(b'id="url" readonly dir="ltr" hidden', obj.result[1])
+        self.assertNotIn(b'https://[', obj.result[1])
+        asset = handler(app.Handler, app.BASE + '/dashboard-ui/api.mjs', ADMIN)
+        asset.do_GET()
+        self.assertIn(b"/copy-token", asset.result[1])
+
+    def test_dashboard_assets_have_fixed_admin_only_routes_and_mime(self):
+        for name, mime in [('api.mjs', 'text/javascript; charset=utf-8'),
+                           ('style.css', 'text/css; charset=utf-8'), ('logo.png', 'image/png')]:
+            path = app.BASE + '/dashboard-ui/' + name
+            for headers, expected in [([], 403), (ADMIN, 200)]:
+                obj = handler(app.Handler, path, headers)
+                obj.do_GET()
+                self.assertEqual(obj.result[0], expected)
+                if expected == 200:
+                    self.assertEqual(obj.result[2], mime)
+            bad = handler(app.Handler, app.BASE + '/dashboard-ui/../server.py', ADMIN)
+            bad.do_GET()
+            self.assertEqual(bad.result[0], 404)
 
     def test_cross_site_copy_request_is_rejected(self):
         obj = handler(app.Handler, '/copy-token', ADMIN + [

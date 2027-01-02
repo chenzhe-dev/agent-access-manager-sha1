@@ -25,6 +25,12 @@ DEVICE_ASSETS = {
     '/device-ui/' + name: (HERE / 'device-ui' / name).read_bytes()
     for name in ('api.mjs', 'model.mjs', 'view.mjs', 'controller.mjs')
 }
+DASHBOARD_ASSETS = {
+    '/dashboard-ui/' + name: ((HERE / 'dashboard-ui' / name).read_bytes(),
+        'text/css; charset=utf-8' if name.endswith('.css') else 'text/javascript; charset=utf-8')
+    for name in ('api.mjs', 'access-model.mjs', 'navigation.mjs', 'controller.mjs', 'style.css')
+}
+DASHBOARD_ASSETS['/dashboard-ui/logo.png'] = ((HERE.parent / 'ui/images/icon_64.png').read_bytes(), 'image/png')
 DEVICE_BASE = '/api/device-approval/v1'
 DEVICE_SOCKET = '/run/codex-mobile-link-device.sock'
 DEVICE_ACTIONS = ('approve', 'deny', 'revoke')
@@ -219,6 +225,9 @@ class Handler(BaseHTTPRequestHandler):
             self.device_respond(result)
         elif device_path(self.path) in DEVICE_ASSETS:
             self.respond(200, DEVICE_ASSETS[device_path(self.path)], 'text/javascript; charset=utf-8')
+        elif device_path(self.path) in DASHBOARD_ASSETS:
+            body, mime = DASHBOARD_ASSETS[device_path(self.path)]
+            self.respond(200, body, mime)
         elif self.path in (BASE, BASE + '/', '/'):
             self.respond(200, HTML, 'text/html; charset=utf-8')
         elif self.path in (BASE + '/current', '/current'):

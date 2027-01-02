@@ -33,6 +33,8 @@ class Packaging(unittest.TestCase):
             self.assertFalse((a/'app/server/repair.py').exists())
             self.assertFalse(any(p.suffix in ('.pem','.key','.cer','.log','.pyc') for p in a.rglob('*')))
             self.assertTrue((a/'app/server/device-ui/api.mjs').is_file())
+            for name in ('api.mjs','controller.mjs','navigation.mjs','access-model.mjs','style.css'):
+                self.assertTrue((a/'app/server/dashboard-ui'/name).is_file())
             self.assertEqual(one['patch_sha256'],build_fpk.PATCH_SHA)
 
     def test_fpk_structure_validator_rejects_missing_or_nonexec_callback(self):
@@ -190,6 +192,9 @@ class P421Packaging(unittest.TestCase):
             self.assertFalse(p['writes'])
             self.assertIn('aam-isolated-test.Application',(iso/'app/ui/config').read_text())
             self.assertIn('/app/aam-isolated-test',(iso/'app/server/device-ui/api.mjs').read_text())
+            dashboard_api=(iso/'app/server/dashboard-ui/api.mjs').read_text()
+            self.assertIn('/app/aam-isolated-test',dashboard_api)
+            self.assertNotIn('/app/codex-mobile-link',dashboard_api)
             self.assertNotIn('/run/codex-mobile-link-',(iso/'app/server/server.py').read_text())
             self.assertIn("env['AAM_DEVICE_ADMIN_TEST_WRITES']='0'",(iso/'app/server/launch.py').read_text())
             self.assertIn('isolated package path alias',(iso/'cmd/main').read_text())
