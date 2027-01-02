@@ -9,7 +9,7 @@
 - 撤销：核对目标已授权设备并点击撤销；已撤销的凭据及相关连接由原有认证机制处理。
 - 每次操作后刷新状态，遇到部分成功、超时或不确定结果时先核对最新真实列表，避免盲目重复操作。
 
-新安装始终默认只读。V1.1 指令 22 增加管理员明确批准后的同一安装恢复机制；本分支尚未正式发布，v1.0.2 不具备此能力。本轮仅代码级开发，须在独立 fnOS production profile 实例验收后，用户另行批准生产启用。
+新安装始终默认只读。V1.1 指令 22 增加管理员明确批准后的同一安装恢复机制；v1.1.0 正式源码发行包含该能力，v1.0.2 不具备此能力。先按 [新版本升级交接](V1_1_0_UPGRADE.md) 完成用户授权的目标原应用只读及安全验收，再由用户独立批准生产启用。
 
 ## 两类授权与信任边界
 
@@ -33,7 +33,7 @@ HTTP/helper 各自验证当前许可、意愿匹配、代码指纹、UID/PID/启
 
 ## 安装及开启核验服务（仅经独立验收授权）
 
-1. 在独立 fnOS 测试实例安装本分支的 production profile，按[安装指南](INSTALLATION.md)核对同一 FPK 与 deployment 的 SHA-256、实际安装路径、账号、Socket、上游补丁及 root 管理的 settings.env。保持 TEST_WRITES=0；仅管理员在受控 helper drop-in 选择 AAM_DEVICE_ADMIN_MODE=patched、AAM_DEVICE_ADMIN_REVIEW_QUERY=0。旧版继续只读。
+1. 在用户批准的目标 fnOS 原应用升级安装 v1.1.0 production profile，按[安装指南](INSTALLATION.md)核对同一 FPK 与 deployment 的 SHA-256、实际安装路径、账号、Socket、上游补丁及 root 管理的 settings.env。保持 TEST_WRITES=0；仅管理员在受控 helper drop-in 选择 AAM_DEVICE_ADMIN_MODE=patched、AAM_DEVICE_ADMIN_REVIEW_QUERY=0。旧版继续只读。
 2. 从同一审核过的 production deployment 以 root 安装 `helpers/production_gate_config.py`、`helpers/production_gate.py` 及匹配的 helper 文件到 `/usr/local/libexec/agent-access-manager/`，安装 `systemd/codex-mobile-link-authorization.service` 和 `.timer` 到 `/etc/systemd/system/`。全级目录 root 管理；严禁从包账号或普通用户可替换目录执行 root Python。isolated-test 构建不包含 root 恢复工具和 timer。
 3. 通过 root 审核并启用 timer（不等于设备审批启用；缺少持久意愿仍只读）：
 
@@ -43,7 +43,7 @@ HTTP/helper 各自验证当前许可、意愿匹配、代码指纹、UID/PID/启
    systemctl enable --now codex-mobile-link-authorization.timer
    ```
 
-4. 确认真实服务启动、安装代次存在、实际 iframe 管理身份及可信 TLS；确保未存在旧许可和持久授权。目标仅为隔离验收，不批准切换生产 NAS。
+4. 确认真实服务启动、安装代次存在、实际 iframe 管理身份及可信 TLS；确保未存在旧许可和持久授权。本指南不独立授权部署或开启生产写门禁；未经用户批准不得执行。
 
 ## 管理命令
 
@@ -80,7 +80,7 @@ UI 只显示粗粒度状态：设备审批已启用、未启用、正在核验�
 ## 本地增量验收（用户待验收）
 
 - 默认未授权，timer 启动后仍只读；确认 root 文件所有权/目录无可写别名，旧 v1 JSON 不生效。
-- 在已审核 production 测试实例授权一次，验证实际 iframe 三种能力，使用合成设备操作；分别正常重启 HTTP、helper、NAS（待服务就绪后等待 timer 或执行 recover），核对新 PID/boot 绑定、原意愿保留、真实授权记录未被重复修改。
+- 在用户单独批准的已审核 production 应用授权一次，验证实际 iframe 三种能力，使用合成设备操作；分别正常重启 HTTP、helper、NAS（待服务就绪后等待 timer 或执行 recover），核对新 PID/boot 绑定、原意愿保留、真实授权记录未被重复修改。
 - 在核验运行中执行 disable，返回后只读；再重启两服务/系统，确认无自动恢复。
 - 模拟代码/版本/代次/settings/CA 失配、TLS 不可信、上游不兼容、异常 UID、服务启动顺序；确认只读，持久阻断的意愿即使恢复原内容亦不能自动启用。
 - 停止 timer 或模拟失败，检查 UI 真实状态；管理员非同源/CSRF/revision/旧凭据拒绝路径仍正常。异常时禁用，记录脱敏信息并按审核方案回退。

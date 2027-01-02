@@ -73,7 +73,7 @@ systemctl daemon-reload
 systemctl enable --now codex-mobile-link-repair.socket
 ```
 
-未部署修复服务时，地址及口令功能仍可在 HTTPS 已就绪的情况下工作。V1.1 指令 21 管理界面初始仅进行联合连接检查；地址默认隐藏，点击“查看地址”重新查询。连接尚未就绪时在证书管理中按需确认修复；若修复服务未部署或未接受请求，则保持地址隐藏并提示失败。
+未部署修复服务时，地址及口令功能仍可在 HTTPS 已就绪的情况下工作。V1.1 管理界面初始进行脱敏连接诊断；地址默认隐藏，点击“查看地址”重新查询。连接尚未就绪时在证书管理中按需确认修复；若修复服务未部署或未接受请求，则保持地址隐藏并提示失败。
 
 ## 验证
 
@@ -91,3 +91,7 @@ systemctl enable --now codex-mobile-link-repair.socket
 先通过飞牛停止主应用。卸载前另行停止并禁用手工安装的辅助 socket 和服务，再移除对应 unit、修复脚本及环境配置，执行 `systemctl daemon-reload`。当前包的卸载回调不会自动移除这些 root 服务。不要删除 Codex Mobile 本身的配置、凭据、会话或 TLS 材料，除非确实要卸载该服务。
 
 P4.2 补充：[安装与安全配置](INSTALLATION.md) · [升级及回退](UPGRADE_ROLLBACK.md) · [故障排查](TROUBLESHOOTING.md) · [本地验收](P4_2_ACCEPTANCE.md)。禁止生产写门禁默认启用。
+
+## V1.1.0 正式源码发行
+
+已有生产应用按 [中文升级交接](V1_1_0_UPGRADE.md) 核对实际版本、v3 上游、helper、root worker/timer 和证书配置。源码发行不等于已部署；写门禁默认关闭。

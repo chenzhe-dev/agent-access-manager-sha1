@@ -1,0 +1,120 @@
+name: Publish v1.1.0 source release
+
+# One authorized release only, triggered by the reviewed release-notes merge.
+# Never publish on pull_request or from arbitrary branches.
+on:
+  push:
+    branches: [main]
+    paths: [docs/releases/v1.1.0.md]
+permissions:
+  contents: read
+concurrency:
+  group: aam-v1.1.0-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'chenzhe-dev/agent-access-manager-sha1' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check exact clean main and build release
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          grep -qx 'version=1.1.0' adapters/fnos/manifest
+          python tools/check_source.py
+          python -m unittest discover -s tests -p test_packaging.py -v
+          python tools/build_release.py --version 1.1.0 --output "$RUNNER_TEMP/release-v1.1.0"
+          (cd "$RUNNER_TEMP/release-v1.1.0" && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aam-v1.1.0-release
+          path: ${{ runner.temp }}/release-v1.1.0/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: aam-v1.1.0-release
+          path: ${{ runner.temp }}/release-v1.1.0
+      - name: Verify, tag and publish exact reviewed source release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=v1.1.0
+          out="$RUNNER_TEMP/release-v1.1.0"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          (cd "$out" && sha256sum -c SHA256SUMS)
+          test "$(find "$out" -maxdepth 1 -type f | wc -l)" -eq 3
+          src="$out/agent-access-manager-v1.1.0-source.tar.gz"
+          deploy="$out/agent-access-manager-v1.1.0-deployment.tar.gz"
+          # git get-tar-commit-id reads the complete git-generated archive.
+          gzip -dc "$src" > "$RUNNER_TEMP/release-source.tar"
+          test "$(git get-tar-commit-id < "$RUNNER_TEMP/release-source.tar")" = "$GITHUB_SHA"
+          test "$(tar -xOzf "$deploy" deployment/release-info.json | jq -r .source_commit)" = "$GITHUB_SHA"
+          # Do not overwrite any existing version tag or published release.
+          if existing="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha 2>/dev/null)"; then
+            test "$existing" = "$GITHUB_SHA"
+          else
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          if gh release view "$tag" --json isDraft >/dev/null 2>&1; then
+            # A previously created draft can be retried; never modify a published Release.
+            test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+            gh release upload "$tag" "$src" "$deploy" "$out/SHA256SUMS" --clobber
+          else
+            gh release create "$tag" "$src" "$deploy" "$out/SHA256SUMS" --verify-tag --draft \
+              --title 'Agent Access Manager v1.1.0' --notes-file docs/releases/v1.1.0.md
+          fi
+          mkdir "$RUNNER_TEMP/release-download"
+          gh release download "$tag" --dir "$RUNNER_TEMP/release-download"
+          (cd "$RUNNER_TEMP/release-download" && sha256sum -c SHA256SUMS)
+          for name in agent-access-manager-v1.1.0-source.tar.gz agent-access-manager-v1.1.0-deployment.tar.gz SHA256SUMS; do
+            cmp "$out/$name" "$RUNNER_TEMP/release-download/$name"
+          done
+          test "$(gh release view "$tag" --json assets --jq '.assets | length')" -eq 3
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --draft=false --latest --verify-tag
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = false
+      - name: Delete only completed ancestor branches after confirmed publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view v1.1.0 --json isDraft --jq .isDraft)" = false
+          gh auth setup-git
+          for branch in feature/v1.1-dashboard feature/v1.1-authorization-recovery feature/v1.1-device-management feature/v1.1-network-management feature/v1.1-certificate-management docs/release-deployment-workflow release/v1.1.0; do
+            ref="refs/heads/$branch"
+            remote="$(git ls-remote --heads origin "$ref")"
+            test -n "$remote" || continue
+            sha="$(printf '%s\n' "$remote" | cut -f1)"
+            git fetch --no-tags origin "$ref"
+            if git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
+              # Lease rejects a concurrently advanced branch; never delete tags.
+              git push --force-with-lease="$ref:$sha" origin ":$ref"
+            else
+              echo "Preserved unmerged branch: $branch"
+            fi
+          done

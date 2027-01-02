@@ -1,10 +1,10 @@
-# Codex Mobile P3 integration candidate — NOT deployment-ready
+# Codex Mobile fixed upstream patch — AAM v1.1.0 / protocol v3
 
 - Upstream: https://github.com/Ike-li/codex-mobile
 - Exact commit: `a6a8c7fe61b016985848271ea0edb0fc83a80988` (0.1.0).
 - Git tree verified: `2f4f13b9119a1cdfdbcd22d725f973cea67d74ae`.
 - Patch: `a6a8c7f-device-admin.patch`, SHA256 `2c0bdee2d30b6aeef7a4e3e7c6b0545f4031c01026330f0ea47786f2360eaa2b`.
-- MIT license: see LICENSE. This directory contains the proposed diff, not the complete upstream project.
+- MIT license: see LICENSE. This directory contains the reviewed replacement diff, not the complete upstream project. Real NAS upgrade and AF_UNIX acceptance remain pending; follow the [v1.1.0 upgrade handoff](../../docs/V1_1_0_UPGRADE.md). Do not layer this patch on v2.
 
 ## Reproduce, isolated Linux only
 

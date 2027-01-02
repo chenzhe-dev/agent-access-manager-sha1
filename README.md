@@ -26,6 +26,8 @@ AAM simplifies remote access, connection diagnostics, login credential managemen
 
 ## Dashboard
 
+*Real v1.0.2 capture; V1.1 layout has changed.*
+
 ![Agent Access Manager dashboard in the fnOS application window, with private connection details redacted](docs/images/dashboard.webp)
 
 ## Key Features
@@ -40,9 +42,9 @@ AAM simplifies remote access, connection diagnostics, login credential managemen
 - **Administrator access control and dual-layer write protection:** device mutations are disabled by default and require explicit, validated production authorization.
 - **Source-based FPK builds and manual installation:** build from complete source, verify integrity, and install on supported fnOS systems.
 
-### V1.1 development (not released)
+### V1.1 — released features
 
-The V1.1 development branch adds modular management, restart-safe authorization recovery, device display notes, on-demand network addresses and IPv6 change monitoring, actual service certificate inspection, SAN/validity/chain diagnostics, reviewed public-root CA downloads (CER/PEM), public-certificate import preview, and in-app alerts. Certificate preview/download never installs trust or changes service certificates. See [network management](docs/NETWORK_MANAGEMENT.md) and [certificate management](docs/CERTIFICATE_MANAGEMENT.md). Target-system acceptance and formal release remain pending; the latest published release remains v1.0.2.
+V1.1.0 adds modular management, on-demand address display, device sorting, persistent administrator approval with safe restart recovery, improved client identity stability, browser identification and device notes, network diagnostics and IPv6 change monitoring, actual service certificate inspection, SAN/validity/chain diagnostics, reviewed public-root CA downloads (CER/PEM), public-certificate import preview, and unified in-app alerts. Certificate preview/download never installs trust or changes service certificates. See [network management](docs/NETWORK_MANAGEMENT.md) and [certificate management](docs/CERTIFICATE_MANAGEMENT.md). This is a formal source release; fnOS upgrade and new feature acceptance remain pending. Automatic CA issuance/renewal, an independent Agent server, and mobile apps remain planned.
 
 ## Screenshots
 
@@ -58,7 +60,7 @@ Review authorized devices and revoke access when needed.
 
 ![Authorized Windows and iOS devices with revocation controls](docs/images/authorized-devices.webp)
 
-All screenshots are real product captures with sensitive details redacted. See the [screenshot checklist](docs/images/README.md).
+All screenshots are real v1.0.2 product captures with sensitive details redacted; the V1.1 layout differs and new captures await deployment. See the [screenshot checklist](docs/images/README.md).
 
 ## Supported Platforms
 
@@ -74,7 +76,7 @@ All screenshots are real product captures with sensitive details redacted. See t
 
 **[Latest Release](https://github.com/chenzhe-dev/agent-access-manager-sha1/releases/latest)** · **[Installation & Build Guide](docs/INSTALLATION.md)**
 
-The current release is **v1.0.2**, a source release providing a complete source archive, deployment bundle and `SHA256SUMS`. No public prebuilt FPK is available in this release.
+The current release is **v1.1.0**, a source release providing a complete source archive, deployment bundle and `SHA256SUMS`. No public prebuilt FPK is available in this release.
 
 1. Download the source archive and deployment bundle for the same version. Verify the published SHA-256 checksums.
 2. Install and configure Codex Mobile separately, including its HTTPS endpoint and access credentials. See the [deployment guide](docs/DEPLOYMENT.md).
@@ -82,7 +84,7 @@ The current release is **v1.0.2**, a source release providing a complete source 
 4. Configure the matching helpers and trusted HTTPS, including [private CA trust for domain-free IPv6](docs/PRIVATE_CA_IPV6.md) where needed. Production device approval requires explicit administrator authorization and [both write gates](docs/PRODUCTION_DEVICE_APPROVAL.md); it remains read-only by default.
 5. Open Agent Access Manager from the trusted fnOS administrator desktop, wait for the connection check, then copy the address or token and manage devices as authorized. Clipboard access depends on browser, HTTPS and iframe permissions.
 
-No official fnOS app-store listing is required. V1.0 has no automatic online updater. Manual upgrade, uninstall and rollback must preserve existing configuration and authorization data; they must not enable production device writes by default. See [upgrade and rollback](docs/UPGRADE_ROLLBACK.md).
+For existing installations see the [v1.1.0 upgrade handoff](docs/V1_1_0_UPGRADE.md). No official fnOS app-store listing is required. There is no automatic online updater. Manual upgrade, uninstall and rollback must preserve existing configuration and authorization data; they must not enable production device writes by default. See [upgrade and rollback](docs/UPGRADE_ROLLBACK.md).
 
 ## Architecture
 
@@ -132,7 +134,7 @@ Detailed implementation notes: [device approval design](docs/DEVICE_APPROVAL_DES
 | Version | Direction | Status |
 | --- | --- | --- |
 | V1.0 | Codex Mobile access management | Released (v1.0.2) |
-| V1.1 | Network, certificate diagnostics and access usability | In development (not released) |
+| V1.1 | Network, certificate diagnostics and access usability | Released (v1.1.0; target acceptance pending) |
 | V1.2 | Certificate lifecycle and service management | Planned |
 | V1.3 | Unified AI agent access management | Planned |
 | V2.0 | Independent agent platform and mobile clients | Planned |

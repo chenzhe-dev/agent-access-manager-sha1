@@ -66,7 +66,7 @@
 - `docs/`：安装、部署、安全、维护与路线图。
 - `tests/`：隔离功能及权限检查。
 
-当前适配器依赖 fnOS 应用网关、Python 3.9+、Linux Unix Socket 及独立部署的 Codex Mobile；可选修复依赖 OpenSSL、systemd、Docker nginx 和管理员自有签发材料。具体依赖、固定上游版本、构建指纹及安装/回退步骤见 [安装指南](INSTALLATION.md)和[部署说明](DEPLOYMENT.md)。源码构建不依赖开发者私有环境；公开预编译 FPK 与自主构建沿用同一业务源码及构建逻辑，公开分发须满足平台政策。当前 v1.0.2 仅公开发行源码和部署附件。
+当前适配器依赖 fnOS 应用网关、Python 3.9+、Linux Unix Socket 及独立部署的 Codex Mobile；可选修复依赖 OpenSSL、systemd、Docker nginx 和管理员自有签发材料。具体依赖、固定上游版本、构建指纹及安装/回退步骤见 [安装指南](INSTALLATION.md)和[部署说明](DEPLOYMENT.md)。源码构建不依赖开发者私有环境；公开预编译 FPK 与自主构建沿用同一业务源码及构建逻辑，公开分发须满足平台政策。v1.1.0 正式源码发行提供源码、部署附件及完整性校验文件；真实升级和新增功能待验收。
 
 开发检查按 [贡献指南](../CONTRIBUTING.md)和 [AGENTS.md](../AGENTS.md) 执行：Python 标准库单元测试可通过 `python -m unittest discover -s tests -v` 执行；已安装 Node.js 时可使用 `python tools/check_source.py` 检查源码。测试不得访问真实 NAS、调用模型 API 或使用真实凭据。纯文档变更不需要运行功能测试。
 
