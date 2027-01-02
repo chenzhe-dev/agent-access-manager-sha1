@@ -1,10 +1,12 @@
 # Agent Access Manager 安装与源码构建指南
 
-Agent Access Manager（AAM）V1.0.2 使用 fnOS 应用中心安装 FPK。应用安装、外部依赖和 helper 配置、设备审批写授权分别由管理员管理。
+Agent Access Manager（AAM）V1.1.0 使用 fnOS 应用中心安装 FPK。应用安装、外部依赖和 helper 配置、设备审批写授权分别由管理员管理。
 
 ## 1. 获取安装包或从源码构建
 
-符合平台公开分发条件的预编译安装包可从对应 GitHub Release 获取，并附带 `SHA256SUMS`、`build-info.json`、同版本 `deployment` 附件。下载后先校验 FPK 和 deployment 文件，再通过 fnOS 应用中心手动安装。V1.0.2 不申请飞牛开发者证书；完整源码和构建指南独立发布，未签名本地调试包由用户在自己管理的设备上构建使用。
+V1.1.0 Release 提供完整 Git 源码归档、production deployment 附件及 SHA256SUMS；不提供公开预编译 FPK。已有安装参考 [升级交接](V1_1_0_UPGRADE.md)。证书诊断需要 NAS 的 /usr/bin/openssl 和 CPython 证书解码器，见 [证书管理](CERTIFICATE_MANAGEMENT.md)。
+
+符合平台公开分发条件的预编译安装包可从对应 GitHub Release 获取，并附带 `SHA256SUMS`、`build-info.json`、同版本 `deployment` 附件。下载后先校验 FPK 和 deployment 文件，再通过 fnOS 应用中心手动安装。本次不申请飞牛开发者证书；完整源码和构建指南独立发布，未签名本地调试包由用户在自己管理的设备上构建使用。
 
 两种交付渠道共用 `tools/build_fpk.py`：GitHub Releases 下载已验收 FPK，
 或从同版本源码自行构建。要求 Linux、Git（检出/生成源码归档）、Python 3.9+、
@@ -13,8 +15,8 @@ Agent Access Manager（AAM）V1.0.2 使用 fnOS 应用中心安装 FPK。应用�
 无 fnpack 时只能构建 staging，不能宣称有真实 FPK。
 
     # 生产身份：仅构建 staging，或生成仅限本地调试的未签名包
-    python tools/build_fpk.py --profile production --version 1.0.2 --stage-only --output /tmp/aam-prod-stage
-    python tools/build_fpk.py --profile production --version 1.0.2 --unsigned-test --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-prod-diagnostic
+    python tools/build_fpk.py --profile production --version 1.1.0 --stage-only --output /tmp/aam-prod-stage
+    python tools/build_fpk.py --profile production --version 1.1.0 --unsigned-test --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-prod-diagnostic
     (cd /tmp/aam-prod-diagnostic && sha256sum -c SHA256SUMS)
     (cd /tmp/aam-prod-diagnostic/deployment && sha256sum -c SHA256SUMS)
 
@@ -31,7 +33,7 @@ SHA-256 文件。可从对应评审提交生成：
     git archive --format=tar.gz --output=/tmp/aam-source.tar.gz HEAD
     sha256sum /tmp/aam-source.tar.gz
     # 独立解压完整归档，进入解压根目录（不需要 .git）
-    python tools/build_fpk.py --source-archive /tmp/aam-source.tar.gz --source-archive-sha256 "$VERIFIED_SOURCE_SHA256" --profile production --version 1.0.2 --unsigned-test --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-source-fpk
+    python tools/build_fpk.py --source-archive /tmp/aam-source.tar.gz --source-archive-sha256 "$VERIFIED_SOURCE_SHA256" --profile production --version 1.1.0 --unsigned-test --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-source-fpk
 
 归档必须携带可核验的源码 Commit 元数据，工具与归档中构建脚本字节一致。
 不接受没有 commit 元数据的 ZIP/普通压缩包，不猜测版本；SHA-256 来自经独立
@@ -45,7 +47,7 @@ manifest SHA-256、app.tgz SHA-256、fnpack SHA-256、源码与补丁指纹。
 内容级复现以同版本输入、业务文件、权限、元数据及安全配置一致为准；
 压缩时间戳或签名可能导致 FPK 字节差异，逐包校验 SHA-256，不承诺字节级复现。
 
-本版本默认包版本为 1.0.2，只声明 x86，ARM 未验证。
+本版本默认包版本为 1.1.0，只声明 x86，ARM 未验证。
 生产标识仍为 codex-mobile-link，不改变既有生产配置和权限主体。
 隔离标识及独立 helper 开始安装前，先按 [隔离构建与部署约束](P4_2_ISOLATED.md)
 完成路径、账号、数据和 unit 验证；不得把生产标识包安装至同名生产实例。
@@ -63,7 +65,7 @@ V1.0 不上架官方应用商店，不以取得开发者证书为单独目标。
 按最小权限保存私钥、禁止写入 Git、FPK、日志、命令参数或源归档；构建器仅
 调用已核验 fnpack，不取得或保存证书/私钥。生产签名候选命令：
 
-    python tools/build_fpk.py --profile production --version 1.0.2 --signed --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-signed-candidate
+    python tools/build_fpk.py --profile production --version 1.1.0 --signed --fnpack-sha256 "$VERIFIED_FNPACK_SHA256" --output /tmp/aam-signed-candidate
 
 该命令请求 fnpack 签名，不保证验签成功。未知签名归档成员将被拒绝，
 须依据真实受支持格式评审后再适配，不降低完整性校验。真实签名及无签名
@@ -136,5 +138,15 @@ helper 默认 legacy、TEST_WRITES=0。固定补丁后的服务可选择 patched
 
 生产写授权的正式配置、TLS/Origin 证据要求、启用、关闭、重新核验与状态查询见
 [生产设备审批启用指南](PRODUCTION_DEVICE_APPROVAL.md)。
-本轮开发不代表已批准生产启用。须先在独立 fnOS 实例验收 production
-构建代码路径，随后由用户单独批准实际生产变更。
+源码发行不代表已批准生产启用。按 [V1.1.0 中文升级交接](V1_1_0_UPGRADE.md) 在用户明确授权的目标原应用完成只读和运行安全检查，敏感写操作另行批准。默认不额外创建隔离应用。
+
+### 正式源码归档与 deployment 附件的复现（维护者）
+
+从干净的同版本 Git checkout（正式标签）执行：
+
+```sh
+python3 tools/build_release.py --version 1.1.0 --output /tmp/aam-v1.1.0-release
+(cd /tmp/aam-v1.1.0-release && sha256sum -c SHA256SUMS)
+```
+
+该工具以 git archive 保留 Commit，分别从 checkout、解压归档构建 production / isolated-test staging 并比较每个文件和权限，生成 production deployment（含 helper、root 核验 worker/timer、非秘密配置、许可证、版本和内外层 SHA-256）；不生成或安装 FPK，不修改 NAS、不签名、不发布。压缩工具版本可能改变归档字节，内容和提交需一致。
