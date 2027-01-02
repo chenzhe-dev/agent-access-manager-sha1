@@ -16,10 +16,11 @@ const caps=()=>({list:true,approve:gate,deny:gate,revoke:gate});
 const server=createServer(async(req,res)=>{
   const path=req.url.slice(base.length);
   const json=(body,status=200)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
-  if(req.url===base||/^device-ui\/(api|model|view|controller)\.mjs$/.test(path)){
-    const name=path||'index.html';res.writeHead(200,{'Content-Type':name.endsWith('mjs')?'text/javascript':'text/html'});res.end(await readFile(root+name));return;
+  if(path==='dashboard-ui/logo.png'){res.writeHead(200,{'Content-Type':'image/png'});res.end(await readFile(root+'../ui/images/icon_64.png'));return;}
+  if(req.url===base||/^device-ui\/(api|model|view|controller)\.mjs$/.test(path)||/^dashboard-ui\/(api|access-model|navigation|controller)\.mjs$/.test(path)||path==='dashboard-ui/style.css'){
+    const name=path||'index.html';res.writeHead(200,{'Content-Type':name.endsWith('mjs')?'text/javascript':name.endsWith('css')?'text/css':'text/html'});res.end(await readFile(root+name));return;
   }
-  if(path==='current')return json({url:'https://example.invalid/',repairable:false});
+  if(path==='current')return json({url:'https://[2001:db8::1]:3443/',repairable:false});
   if(!path.startsWith('api/device-approval/v1/'))return json({},404);
   const op=path.split('/').at(-1);
   if(fail)return json({ok:false},503);
@@ -51,8 +52,17 @@ try{
   const refresh=async()=>{await button('刷新设备').click();await page.waitForFunction(()=>document.querySelector('#device-management').getAttribute('aria-busy')==='false');};
   const output=process.env.AAM_UI_SCREENSHOT_DIR;
   await txt('device-pending-count','1');await txt('device-authorized-count','1');
-  await page.waitForFunction(()=>document.querySelector('#url').value==='https://example.invalid/');
+  await page.waitForFunction(()=>!document.querySelector('#refresh').disabled);
+  assert.equal(await page.locator('#url').inputValue(),'');
+  assert.ok(!await page.locator('#url').isVisible());
+  await button('查看地址').click();
+  await page.waitForFunction(()=>document.querySelector('#url').value==='https://[2001:db8::1]:3443/');
+  await button('网络管理').click();assert.ok(await page.locator('#url').isVisible());
+  await button('隐藏地址').click();assert.equal(await page.locator('#url').inputValue(),'');
+  await button('总览').click();
   assert.ok(await button('复制口令').isVisible());
+  await button('设备授权').click();
+  await page.waitForFunction(()=>document.querySelector('#device-management').getAttribute('aria-busy')==='false');
   for(const width of [1024,360]){
     await page.setViewportSize({width,height:800});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

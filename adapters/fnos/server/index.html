@@ -3,46 +3,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agent Access Manager</title>
-<style>
-  body { font: 16px system-ui, sans-serif; margin: 24px; }
-  main { max-width: 36rem; margin: auto; }
-  label, input { display: block; }
-  input { box-sizing: border-box; width: 100%; margin: .5rem 0 1rem; padding: .6rem; font: inherit; }
-  button, a { font: inherit; margin: 0 .5rem .5rem 0; }
-  .device-section { margin-top: 1.5rem; border-top: 1px solid #d1d5db; padding-top: 1rem; }
-  .device-title { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
-  .device-title h2 { font-size:1.15rem; margin:.25rem 0; }
-  .device-section h3 { font-size:1rem; margin:1rem 0 .4rem; }
-  .device-stats { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin:.8rem 0; }
-  .device-stat { border:1px solid #d1d5db; border-radius:6px; padding:.65rem; min-width:0; }
-  .device-stat strong { font-size:1.5rem; display:block; margin-top:.25rem; }
-  .device-list { padding:0; list-style:none; margin:0; }
-  .device-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem; border:1px solid #d1d5db; border-radius:6px; padding:.65rem; margin:.5rem 0; }
-  .device-details { display:grid; gap:.2rem; min-width:0; overflow-wrap:anywhere; }
-  .device-meta,.device-ref,#device-updated { font-size:.82rem; color:#59636f; }
-  .device-actions { display:flex; flex-wrap:wrap; gap:.4rem; }
-  .device-actions button,.device-title button,dialog button { margin:0; padding:.35rem .65rem; }
-  .device-primary:not(:disabled) { color:#155b39; }
-  .device-danger:not(:disabled) { color:#a12626; }
-  .device-empty { color:#59636f; font-size:.9rem; padding:.5rem; }
-  #device-state,#device-result { font-size:.9rem; overflow-wrap:anywhere; }
-  #device-result:not(:empty) { border-left:3px solid #66778b; padding:.35rem .65rem; background:#f4f5f7; }
-  #device-result p { margin:.25rem 0; }
-  dialog { max-width: min(26rem, calc(100% - 3rem)); border:1px solid #a4abb3; border-radius:6px; }
-  @media(max-width:380px) { body { margin:12px; } .device-row { align-items:stretch; } .device-actions { width:100%; } }
-</style>
+<link rel="stylesheet" href="/app/codex-mobile-link/dashboard-ui/style.css">
 <main>
-  <label for="url">Codex Chat 公网 IPv6 登录地址</label>
-  <input id="url" readonly dir="ltr">
-  <button id="copy" disabled>复制地址</button>
-  <button id="refresh">刷新地址</button>
-  <a id="open" hidden target="_blank" rel="noopener noreferrer">打开 Codex Chat</a>
-  <p id="status" role="status"></p>
-  <hr>
-  <p>Codex Mobile 登录口令</p>
-  <button id="copy-token">复制口令</button>
-  <p id="token-status" role="status"></p>
-  <section id="device-management" class="device-section" aria-labelledby="device-heading">
+  <header><img src="/app/codex-mobile-link/dashboard-ui/logo.png" alt=""><h1>Agent Access Manager</h1></header>
+  <nav aria-label="管理模块">
+    <button type="button" data-page="overview" aria-controls="page-overview" aria-current="page">总览</button>
+    <button type="button" data-page="devices" aria-controls="page-devices">设备授权</button>
+    <button type="button" data-page="network" aria-controls="page-network">网络管理</button>
+    <button type="button" data-page="certificates" aria-controls="page-certificates">证书管理</button>
+    <button type="button" data-page="settings" aria-controls="page-settings">系统设置</button>
+  </nav>
+  <section id="page-overview" data-panel="overview" aria-label="总览">
+    <div class="summary">
+      <section class="card"><h2>Codex Mobile 连接</h2><p id="overview-health" role="status">正在检查…</p><p class="muted">HTTPS / WebSocket 联合检查</p></section>
+      <section class="card"><h2>设备授权</h2><p id="overview-devices" role="status">正在读取…</p><p id="overview-capability" class="muted"></p><button type="button" data-go="devices">管理设备</button></section>
+    </div>
+    <div id="overview-access">
+      <section class="card" id="address-card">
+        <h2>远程访问</h2>
+        <label for="url">Codex Chat 公网 IPv6 登录地址</label>
+        <input id="url" readonly dir="ltr" hidden autocomplete="off">
+        <div class="actions">
+          <button type="button" id="refresh">查看地址</button>
+          <button type="button" id="hide-address" hidden>隐藏地址</button>
+          <button type="button" id="copy" disabled hidden>复制地址</button>
+          <a class="action" id="open" hidden target="_blank" rel="noopener noreferrer">打开 Codex Chat</a>
+        </div>
+        <p id="status" role="status">地址默认隐藏。</p>
+      </section>
+    </div>
+    <section class="card"><h2>Codex Mobile 登录口令</h2><button type="button" id="copy-token">复制口令</button><p id="token-status" role="status"></p></section>
+  </section>
+  <section id="page-devices" data-panel="devices" aria-label="设备授权" hidden>
+  <section id="device-management" class="card device-section" aria-labelledby="device-heading">
     <div class="device-title"><h2 id="device-heading">设备授权管理</h2><button type="button" id="device-refresh">刷新设备</button></div>
     <p id="device-state" role="status">正在读取设备状态…</p>
     <div class="device-stats">
@@ -60,100 +53,21 @@
       <button type="button" class="device-danger" onclick="this.closest('dialog').close('confirm')">确认</button>
     </dialog>
   </section>
+  </section>
+  <section id="page-network" data-panel="network" aria-label="网络管理" hidden>
+    <section class="card"><h2>网络与连接诊断</h2><p id="network-health" role="status">正在检查…</p><button type="button" id="network-check">重新检查连接</button><p class="muted">当前检查公网 IPv6 与 HTTPS / WebSocket 是否联合就绪，不提供持续地址监测。</p></section>
+    <div id="network-access"></div>
+  </section>
+  <section id="page-certificates" data-panel="certificates" aria-label="证书管理" hidden>
+    <section class="card"><h2>证书与可信连接</h2><p id="certificate-health" role="status">正在检查…</p><p class="muted">现有接口仅提供联合连接检查，不能单独确认有效期、SAN 或证书链详细信息。</p>
+      <div class="actions"><button type="button" id="certificate-check">检查连接</button><button type="button" id="certificate-repair" disabled>修复证书或来源白名单</button></div>
+      <p class="muted">修复需要已配置的辅助服务，可能重载或重启服务。</p>
+    </section>
+  </section>
+  <section id="page-settings" data-panel="settings" aria-label="系统设置" hidden>
+    <section class="card"><h2>当前集成</h2><p>fnOS · Codex Mobile</p><p id="settings-capability" role="status">正在读取设备管理能力…</p><p class="muted">生产写权限由独立的管理员授权和双层门禁控制，本页不修改配置。</p></section>
+  </section>
 </main>
+<script type="module" src="/app/codex-mobile-link/dashboard-ui/controller.mjs"></script>
 <script type="module" src="/app/codex-mobile-link/device-ui/controller.mjs"></script>
-<script>
-const url = document.querySelector('#url');
-const copy = document.querySelector('#copy');
-const refresh = document.querySelector('#refresh');
-const link = document.querySelector('#open');
-const status = document.querySelector('#status');
-
-async function check() {
-  const response = await fetch('/app/codex-mobile-link/current', {cache: 'no-store'});
-  if (!response.headers.get('content-type')?.startsWith('application/json')) throw Error();
-  return response.json();
-}
-
-async function load() {
-  url.value = '';
-  copy.disabled = true;
-  refresh.disabled = true;
-  link.hidden = true;
-  link.removeAttribute('href');
-  status.textContent = '正在检查登录地址…';
-  try {
-    let result = await check();
-    if (result.repairable) {
-      status.textContent = '正在更新证书或来源白名单…';
-      const response = await fetch('/app/codex-mobile-link/repair', {
-        method: 'POST', headers: {'X-Codex-Link-Repair': '1'}, cache: 'no-store'
-      });
-      if (response.status === 202) {
-        for (let attempt = 0; attempt < 20 && result.repairable; attempt++) {
-          await new Promise(resolve => setTimeout(resolve, 2000));
-          result = await check();
-        }
-      }
-    }
-    if (!result.url) {
-      status.textContent = result.error + (result.repairable ? ' 自动更新未完成，请稍后刷新。' : '');
-      return;
-    }
-    url.value = result.url;
-    copy.disabled = false;
-    link.href = result.url;
-    link.hidden = false;
-    status.textContent = '';
-  } catch {
-    status.textContent = '读取失败，请确认已用飞牛管理员账号登录后刷新。';
-  } finally {
-    refresh.disabled = false;
-  }
-}
-
-copy.onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(url.value);
-  } catch {
-    url.focus();
-    url.select();
-    url.setSelectionRange(0, url.value.length);
-    if (!document.execCommand('copy')) {
-      status.textContent = '地址已选中，请手动复制。';
-      return;
-    }
-  }
-  status.textContent = '已复制';
-};
-const tokenButton = document.querySelector('#copy-token');
-const tokenStatus = document.querySelector('#token-status');
-tokenButton.onclick = async () => {
-  tokenButton.disabled = true;
-  tokenStatus.textContent = '正在读取口令…';
-  try {
-    const response = await fetch('/app/codex-mobile-link/copy-token', {
-      method: 'POST', headers: {'X-Codex-Link-Repair': '1'}, cache: 'no-store'
-    });
-    if (!response.ok || !response.headers.get('content-type')?.startsWith('text/plain')) throw Error();
-    const token = await response.text();
-    if (!token) throw Error();
-    try { await navigator.clipboard.writeText(token); }
-    catch {
-      const input = document.createElement('textarea');
-      input.value = token;
-      input.style.position = 'fixed';
-      input.style.opacity = '0';
-      document.body.append(input);
-      input.select();
-      try { if (!document.execCommand('copy')) throw Error(); }
-      finally { input.remove(); }
-    }
-    tokenStatus.textContent = '口令已复制';
-  } catch { tokenStatus.textContent = '复制失败，请确认已使用飞牛管理员账号登录 HTTPS 页面，或稍后重试。'; }
-  finally { tokenButton.disabled = false; }
-};
-refresh.onclick = load;
-load();
-</script>
 </html>

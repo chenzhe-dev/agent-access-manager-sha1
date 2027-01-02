@@ -4,7 +4,7 @@ const resultText={success:'操作已确认完成。',failed:'请求未通过，�
   partial:'操作部分完成，请查看各项结果并核对当前列表。不要直接重试。',unknown:'操作结果未知，请核对当前列表，不要直接重试。',
   conflict:'设备状态或权限已变化，列表已重新读取。请重新确认后操作。'};
 const dimension={confirmed:'已确认',unknown:'未知',unconfirmed:'未确认',pending:'待清理',not_applicable:'不适用',not_attempted:'未尝试'};
-function time(value){return value===null?'—':new Date(value).toLocaleString('zh-CN',{hour12:false});}
+function time(value){return !Number.isSafeInteger(value)||value<=0||value>8640000000000000?'—':new Date(value).toLocaleString('zh-CN',{hour12:false});}
 function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
 export function createView(root, operate) {
   const el=id=>root.querySelector('#'+id);
@@ -46,4 +46,17 @@ export function createView(root, operate) {
     }
     root.setAttribute('aria-busy',String(busy));
   };
+}
+
+
+export function renderDeviceSummary(document,{state,unavailable}) {
+  const el=id=>document.getElementById(id);
+  el('overview-devices').textContent=state?
+    `待审批 ${state.pending.length} · 已授权 ${state.authorized.length}`:
+    unavailable?'设备服务暂不可用':'正在读取设备状态…';
+  const capability=!state?(unavailable?'管理能力未知':'正在读取管理能力…'):
+    state.mode==='legacy'?'原版兼容 · 只读模式':
+    ['approve','deny','revoke'].some(k=>state.capabilities[k])?'管理接口可用 · 按权限操作':'只读模式 · 写操作未开放';
+  el('overview-capability').textContent=capability;
+  el('settings-capability').textContent=capability;
 }

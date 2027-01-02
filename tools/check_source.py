@@ -23,10 +23,10 @@ if node:
     for script in ('adapters/fnos/device/device-query.mjs', 'tests/upstream-device-cli.mjs',
                    'tests/upstream-device-admin.mjs', 'tests/upstream-device-recovery.mjs'):
         subprocess.run([node, '--check', str(ROOT / script)], check=True)
-    for script in (ROOT / 'adapters/fnos/server/device-ui').glob('*.mjs'):
+    for script in (ROOT / 'adapters/fnos/server').glob('*-ui/*.mjs'):
         subprocess.run([node, '--check', str(script)], check=True)
-    for script in (ROOT / 'tests').glob('device-ui*.mjs'):
+    for script in (ROOT / 'tests').glob('*-ui*.mjs'):
         subprocess.run([node, '--check', str(script)], check=True)
-    print('Device approval JavaScript syntax: passed')
+    print('Dashboard and device approval JavaScript syntax: passed')
 else:
     print('Embedded JavaScript syntax: skipped (Node.js not installed)')
