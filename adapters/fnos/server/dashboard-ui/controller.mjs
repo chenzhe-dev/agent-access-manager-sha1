@@ -10,6 +10,7 @@ const healthText={unchecked:'尚未检查',checking:'正在检查连接…',read
   unready:'连接尚未就绪',error:'连接检查失败'};
 const model=createAccessModel(api,state=>{
   network.diagnostic(state.diagnostic,state.busy,state.health==='error');
+  if(!state.busy)document.dispatchEvent(new CustomEvent('aam:diagnostic',{detail:state.diagnostic}));
   url.value=state.url||'';
   url.hidden=copy.hidden=link.hidden=!state.url;
   copy.disabled=!state.url;
@@ -31,7 +32,7 @@ el('hide-address').addEventListener('click',()=>model.hide());
 el('network-check').addEventListener('click',()=>model.check());
 el('certificate-check').addEventListener('click',()=>model.check());
 el('certificate-repair').addEventListener('click',()=>{
-  if(window.confirm('修复可能重载或重启服务。确认执行已配置的修复操作？'))model.repair();
+  if(window.confirm('修复可能替换 Codex Mobile 证书及 Origin 白名单，重载或重启服务，并使生产审批许可失效。确认执行已配置的修复操作？'))model.repair();
 });
 copy.addEventListener('click',async()=>{
   if(!url.value)return;

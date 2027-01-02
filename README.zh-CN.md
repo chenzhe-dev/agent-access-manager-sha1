@@ -40,6 +40,10 @@ Agent Access Manager（AAM）是面向 NAS 和 Linux 平台的独立开源 AI Ag
 - **管理员访问控制与双层写保护：** 设备写操作默认关闭，须经明确授权及安全验证后开启。
 - **源码自主构建 FPK 及手动安装：** 从完整源码构建、校验完整性，并在支持的 fnOS 系统安装。
 
+### V1.1 开发进展（尚未发布）
+
+V1.1 开发分支新增模块化管理、重启后的安全授权恢复、设备展示备注、地址按需查看及 IPv6 变化监测、实际服务证书检查、SAN/有效期/信任链诊断、审核后的公开根 CA CER/PEM 下载、已有公开证书导入预览及应用内异常提醒。预览和下载不安装信任或修改服务证书。详见[网络管理](docs/NETWORK_MANAGEMENT.md)及[证书管理](docs/CERTIFICATE_MANAGEMENT.md)。正式发布及目标环境验收仍待完成；当前已发布版本仍为 v1.0.2。
+
 ## 功能截图
 
 ### 待审批设备
@@ -111,6 +115,7 @@ Agent Access Manager（AAM）是面向 NAS 和 Linux 平台的独立开源 AI Ag
 | --- | --- |
 | [安装与源码构建](docs/INSTALLATION.md) | FPK 构建、依赖、完整性及手动安装 |
 | [部署说明](docs/DEPLOYMENT.md) | 飞牛与外部服务配置 |
+| [证书管理（V1.1）](docs/CERTIFICATE_MANAGEMENT.md) | 只读检查、公开 CA 下载及异常提醒 |
 | [私有 CA 与 IPv6 HTTPS](docs/PRIVATE_CA_IPV6.md) | IP SAN 证书与限定范围信任 |
 | [生产设备审批](docs/PRODUCTION_DEVICE_APPROVAL.md) | Helper、运行期授权与安全设备操作 |
 | [升级与回退](docs/UPGRADE_ROLLBACK.md) | 版本兼容、升级及恢复 |
@@ -127,7 +132,7 @@ Agent Access Manager（AAM）是面向 NAS 和 Linux 平台的独立开源 AI Ag
 | 版本 | 规划方向 | 状态 |
 | --- | --- | --- |
 | V1.0 | Codex Mobile 安全访问管理 | 已发布（v1.0.2） |
-| V1.1 | 网络、证书诊断及访问易用性 | 规划中 |
+| V1.1 | 网络、证书诊断及访问易用性 | 开发中（未发布） |
 | V1.2 | 证书生命周期与服务管理 | 规划中 |
 | V1.3 | 统一 AI Agent 安全访问管理 | 规划中 |
 | V2.0 | 自主 Agent 平台及移动客户端 | 规划中 |

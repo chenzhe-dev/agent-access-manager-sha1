@@ -14,6 +14,9 @@ from urllib.parse import urlsplit
 
 from network_monitor import NetworkMonitor, public_snapshot
 from agent_network import diagnose, service_config
+from certificate_service import CertificateMonitor, summary as certificate_summary, ERRORS
+from certificate_info import inspect as inspect_certificate, MAX_CERT, pem, san_matches
+from public_ca import reviewed_root
 import production_gate
 import device_notes
 
@@ -38,6 +41,12 @@ DEVICE_ACTIONS = ('approve', 'deny', 'revoke')
 DEVICE_MAX_RESPONSE = 256 * 1024
 NETWORK_BASE = '/api/network/v1'
 NETWORK = NetworkMonitor()
+CERTIFICATE_BASE = '/api/certificates/v1'
+CERTIFICATES = CertificateMonitor(NETWORK.snapshot, lambda:service_config()['port'])
+CERTIFICATE_ASSETS = {
+    '/certificate-ui/' + name: (HERE / 'certificate-ui' / name).read_bytes()
+    for name in ('api.mjs','view.mjs','alerts.mjs','controller.mjs')
+}
 NETWORK_ASSETS = {
     '/network-ui/' + name: (HERE / 'network-ui' / name).read_bytes()
     for name in ('api.mjs', 'model.mjs', 'view.mjs')
@@ -257,6 +266,23 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, json.dumps(result).encode(), 'application/json')
         elif device_path(self.path) == NETWORK_BASE + '/diagnostic':
             self.respond(200, json.dumps(network_diagnostic()).encode(), 'application/json')
+        elif device_path(self.path) == CERTIFICATE_BASE + '/status':
+            report,checking=CERTIFICATES.snapshot()
+            self.respond(200,json.dumps({'checking':checking,'report':certificate_summary(report)}).encode(),'application/json')
+        elif device_path(self.path) in (CERTIFICATE_BASE+'/details',CERTIFICATE_BASE+'/root.cer',CERTIFICATE_BASE+'/root.pem'):
+            if not self.certificate_action():
+                return self.respond(403,b'')
+            if device_path(self.path).endswith('/details'):
+                report,checking=CERTIFICATES.snapshot()
+                return self.respond(200,json.dumps({'checking':checking,'report':report}).encode(),'application/json')
+            der,_=reviewed_root()
+            if der is None:
+                return self.respond(404,b'')
+            is_pem=device_path(self.path).endswith('.pem')
+            return self.respond(200,pem(der) if is_pem else der,
+                                'application/x-pem-file' if is_pem else 'application/pkix-cert')
+        elif device_path(self.path) in CERTIFICATE_ASSETS:
+            self.respond(200,CERTIFICATE_ASSETS[device_path(self.path)],'text/javascript; charset=utf-8')
         elif device_path(self.path) in NETWORK_ASSETS:
             self.respond(200, NETWORK_ASSETS[device_path(self.path)], 'text/javascript; charset=utf-8')
         elif device_path(self.path) in DEVICE_ASSETS:
@@ -334,8 +360,46 @@ class Handler(BaseHTTPRequestHandler):
             return self.device_respond({'ok': False, 'error': 'note_unavailable', 'outcome': 'unknown'})
         self.device_respond({'ok': True, 'outcome': 'success'})
 
+    def certificate_action(self):
+        return (self.is_admin() and self.headers.get_all('X-AAM-Certificate-Action')==['1']
+                and self.headers.get_all('Sec-Fetch-Site') in (None,['same-origin']))
+
+    def certificate_post(self,path):
+        if not self.certificate_action():
+            return self.respond(403,b'')
+        if path==CERTIFICATE_BASE+'/check':
+            CERTIFICATES.request()
+            return self.respond(202,b'')
+        if self.headers.get_all('Content-Type')!=['application/octet-stream'] or self.headers.get_all('Transfer-Encoding'):
+            return self.respond(415,b'')
+        lengths=self.headers.get_all('Content-Length')
+        if not lengths or len(lengths)!=1 or not re.fullmatch(r'[0-9]{1,5}',lengths[0]):
+            return self.respond(400,b'')
+        size=int(lengths[0])
+        if not 0<size<=MAX_CERT:
+            return self.respond(413,b'')
+        try:
+            self.connection.settimeout(3)
+            raw=self.rfile.read(size)
+            if len(raw)!=size:
+                raise ValueError('truncated input')
+            _,info=inspect_certificate(raw)
+        except ERRORS:
+            return self.respond(400,b'')
+        report,_=CERTIFICATES.snapshot()
+        relations=[]
+        for service in (report or {}).get('services',[]):
+            for item in service['targets']:
+                cert=item['certificate']
+                relations.append({'service':service['service'],
+                                  'sameAsPresented':cert is not None and cert['sha256']==info['sha256'],
+                                  'sanMatch':san_matches(info,item['target'])})
+        return self.respond(200,json.dumps({'certificate':info,'relations':relations,'source':'import_preview','trustChanged':False}).encode(),'application/json')
+
     def do_POST(self):
         path = device_path(self.path)
+        if path in (CERTIFICATE_BASE+'/check',CERTIFICATE_BASE+'/inspect'):
+            return self.certificate_post(path)
         if path in tuple(DEVICE_BASE + '/' + action for action in (*DEVICE_ACTIONS, "note")):
             return self.device_post(path.rsplit('/', 1)[1])
         if (not self.is_admin() or self.headers.get_all('X-Codex-Link-Repair') != ['1']
@@ -414,8 +478,10 @@ def main():
     with LocalServer(str(path), Handler) as server:
         try:
             NETWORK.start()
+            CERTIFICATES.start()
             server.serve_forever()
         finally:
+            CERTIFICATES.stop()
             NETWORK.stop()
             path.unlink(missing_ok=True)
 

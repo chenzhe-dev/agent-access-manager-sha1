@@ -138,7 +138,8 @@ def stage_isolated(package, p):
     for path in (package/'manifest', package/'app/ui/config',
                  package/'app/server/server.py', package/'app/server/index.html',
                  package/'app/server/device-ui/api.mjs', package/'app/server/dashboard-ui/api.mjs',
-                 package/'app/server/network-ui/api.mjs', package/'app/server/launch.py',
+                 package/'app/server/network-ui/api.mjs', package/'app/server/certificate-ui/api.mjs',
+                 package/'app/server/public_ca.py', package/'app/server/launch.py',
                  package/'app/server/production_gate.py'):
         text = render(path.read_text(),p)
         if path.name == 'launch.py':
@@ -152,7 +153,7 @@ def stage_isolated(package, p):
             text = text.replace("    env['AAM_DEVICE_ADMIN_TEST_WRITES']='0'",'''    # No isolated configuration may redirect the instance to production paths.
     if set(env) & {'AAM_CODEX_CONFIG','AAM_TLS_DIR','AAM_ISSUER_DIR',
                    'AAM_GATEWAY_SERVICE','AAM_NGINX_CONTAINER','AAM_NGINX_CONFIG',
-                   'AAM_IPV4'}:
+                   'AAM_IPV4','AAM_FNOS_HTTPS_ORIGIN'}:
         raise ValueError('unsupported isolated setting')
     if env.get('AAM_PORT','43443') != '43443':
         raise ValueError('isolated port mismatch')

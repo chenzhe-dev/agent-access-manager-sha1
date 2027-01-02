@@ -49,6 +49,8 @@ fnOS 管理入口需要配置可正常验证的 HTTPS，尤其是公网 IPv6 直
 | `AAM_NGINX_CONTAINER` | 需要重载的 Docker nginx 容器 |
 | `AAM_NGINX_CONFIG` | 容器内 nginx 配置路径 |
 
+V1.1 证书管理另有可选 `AAM_FNOS_HTTPS_ORIGIN` 和 `AAM_PUBLIC_CA_SHA256`，配置、信任边界与用户验收参见 [证书管理](CERTIFICATE_MANAGEMENT.md)；未配置时不会猜测目标或开启下载。
+
 没有 `AAM_CA_FILE` 时，地址检查默认读取 `server/codex-ca.cer`。证书不随仓库分发。DER CA 证书用于健康检查，PEM CA 及私钥只由 root 修复服务读取；**不应给网页应用读取 CA 私钥的权限**。
 
 ## 口令服务

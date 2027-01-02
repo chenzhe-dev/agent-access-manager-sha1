@@ -55,3 +55,8 @@ p[role=status] { overflow-wrap:anywhere; }
 .network-list dt { color:#59636f; }
 .network-list dd { margin:0; overflow-wrap:anywhere; }
 @media(max-width:380px) { .network-list > div { grid-template-columns:1fr; gap:.2rem; } }
+
+#certificate-details dd,#certificate-root dd,#certificate-preview dd{overflow-wrap:anywhere;word-break:break-word}
+#overview-alerts{padding:0;list-style:none}
+#overview-alerts li{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:8px 0}
+#certificate-file{max-width:100%;margin:8px 0}
