@@ -1,5 +1,7 @@
 #!/bin/sh
 set -eu
+# Invalidate any prior approval before the package transaction.
+if test -d "${TRIM_APPDEST:-}"; then rm -f -- "$TRIM_APPDEST/.authorization-generation"; fi
 # Do not uninstall external helpers or delete Codex Mobile data.
 # fnOS normally stops the application before removing it.
 if test -d "${TRIM_PKGVAR:-}"; then

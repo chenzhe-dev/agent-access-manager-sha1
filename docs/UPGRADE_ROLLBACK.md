@@ -27,13 +27,15 @@ lockfile SHA），同样输出重复运行无改动；不同输出拒绝覆盖�
 
 ## 升级操作及回退（待授权，先隔离）
 
-生产写门禁必须在任何升级、回退、卸载及服务重启之前关闭：
-见 [关闭及状态查询](PRODUCTION_DEVICE_APPROVAL.md)。删除
-/run/agent-access-manager/device-approval.json 后验证三项写能力均为 false，
-不要把此运行期授权纳入备份或恢复。新机制授权绑定本次 boot、HTTP/helper PID
-和 start time、源码版本及内容指纹；任一重启、重新安装或文件变化均拒绝写。
-不自动重新授权；升级/回退完成后先验收只读，再等待独立批准。旧版本不认识
-生产授权文件，仍不得使用 TEST_WRITES (必须为 0) 开启生产操作。
+生产写门禁必须在任何升级、回退、卸载及外部 helper/上游更新前关闭。
+V1.1 指令 22 使用 [本机 disable 命令](PRODUCTION_DEVICE_APPROVAL.md) 同时删除持久
+意愿与运行许可，先验证三项写能力均为 false，再停止并禁用
+`codex-mobile-link-authorization.timer`；不要仅删除 /run 许可，也不要备份或恢复旧意愿。
+旧 v1.0.2 使用原手动关闭机制，不存在自动恢复。V1.1 正常同一安装重启时可重新核验
+已批准的持久意愿，重新绑定当前 boot 与进程，而非复制旧许可；版本、文件、安装代次、
+UID、可信 Origin/CA/配置失配保持只读。安装/升级/卸载回调维护安装代次，不执行根权限操作。
+升级、回退完成后先验收只读，匹配安装新的审核 helper/worker/unit，只有独立管理员批准
+才重新 enable。旧版不认识 v2 运行许可，不允许 TEST_WRITES（必须为 0）替代生产授权。
 
 P4.2.1 增加固定 profile 及对应独立 helper bundle。升级和回退须使用同 profile
 的 FPK、匹配的 deployment/SHA256SUMS 及源码 provenance；生产与隔离资源不可互换。

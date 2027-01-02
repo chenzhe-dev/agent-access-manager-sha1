@@ -229,5 +229,9 @@ def stage_deployment(root, dest, p):
         write_text(dest/'helpers/isolation_guard.py',GUARD)
         write_text(dest/'settings.env.example','AAM_ADMIN_UID=1000\nAAM_INTERFACE=eno1-ovs\nAAM_PORT=43443\nAAM_CA_FILE=/etc/aam-isolated-test/ca.cer\nAAM_DEVICE_ADMIN_MODE=legacy\nAAM_DEVICE_ADMIN_TEST_WRITES=0\n')
     else:
+        write_text(dest/'helpers/production_gate_config.py',(root/'tools/production_gate_config.py').read_text())
+        for suffix in ('service','timer'):
+            name='codex-mobile-link-authorization.'+suffix
+            write_text(dest/'systemd'/name,(root/'deploy/systemd'/name).read_text())
         shutil.copyfile(root/'deploy/settings.env.example',dest/'settings.env.example')
     write_text(dest/'profile.json',json.dumps(p,sort_keys=True,indent=2)+'\n')

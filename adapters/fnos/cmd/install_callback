@@ -6,3 +6,11 @@ test -r "$TRIM_APPDEST/server/server.py"
 test -r "$TRIM_APPDEST/server/index.html"
 test -r "$TRIM_APPDEST/server/device-ui/controller.mjs"
 test -r "$TRIM_APPDEST/build-info.json"
+# Fresh installation generation; a previous root approval never authorizes this payload.
+umask 077
+generation=$(mktemp "$TRIM_APPDEST/.authorization-generation.XXXXXX")
+trap 'rm -f -- "$generation"' EXIT HUP INT TERM
+/usr/bin/python3 -E -s -c 'import secrets; print(secrets.token_hex(32))' > "$generation"
+chmod 0644 "$generation"
+mv -fT -- "$generation" "$TRIM_APPDEST/.authorization-generation"
+trap - EXIT HUP INT TERM

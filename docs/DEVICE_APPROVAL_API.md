@@ -77,8 +77,7 @@ A failed query is not a permission list with zero devices.
 
 ## Gate and adapter
 
-Default `AAM_DEVICE_ADMIN_MODE=legacy`, `TEST_WRITES=0` and absence of
-`/run/agent-access-manager/device-approval.json` keep all writes disabled.
+Default `AAM_DEVICE_ADMIN_MODE=legacy`, `TEST_WRITES=0` and absence of either root persistent intent or current v2 runtime authorization keep all writes disabled. See [production authorization](PRODUCTION_DEVICE_APPROVAL.md).
 Production and isolated-test are distinct compiled build profiles: production
 ignores `AAM_DEVICE_ADMIN_TEST_WRITES` as authorization even if set to 1.
 The packaged launcher still forces TEST_WRITES=0. Explicit isolated test
@@ -135,3 +134,8 @@ Real fnOS/AF_UNIX acceptance and written user approval remain mandatory.
 可见页面每 30 秒刷新、重新可见时刷新，忙碌时跳过刷新。
 设备引用仅显示前 12 位，完整引用只用于同源操作；不展示凭据、虚构设备名、
 在线状态或未经合同支持的字段。
+
+
+## V1.1 authorization status (instruction 22)
+
+Production GET /capabilities adds an optional coarse `authorization` string on both successful and failed listing results: `enabled`, `disabled`, `checking`, `error`, `needs_reauthorization`. Isolated-test and old backends may omit it. It carries no Origin, PID, path or credentials. It is descriptive only: actual capabilities from both reads and independent per-POST gates remain authoritative. If results disagree the client disables mutations. A failed list still shows unknown counts. No HTTP route can enable, disable or recover root policy. The root timer reissues a boot/process-bound v2 permit only for an explicitly approved matching intent; upgrades invalidate install generation, old v1 permits do not migrate.

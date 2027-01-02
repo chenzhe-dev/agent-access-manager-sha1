@@ -220,8 +220,13 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(403, b'')
         elif device_path(self.path) in (DEVICE_BASE + '/devices', DEVICE_BASE + '/capabilities'):
             result = device_request({'action': 'list'})
-            if result['ok'] and device_path(self.path).endswith('/capabilities'):
-                result = {'ok': True, 'capabilities': result['capabilities'], 'runtime': 'unconfirmed', **{k: result[k] for k in ('mode', 'push') if k in result}}
+            if device_path(self.path).endswith('/capabilities'):
+                if result['ok']:
+                    result = {'ok': True, 'capabilities': result['capabilities'], 'runtime': 'unconfirmed', **{k: result[k] for k in ('mode', 'push') if k in result}}
+                authorization = production_gate.authorization_status(result.get('ok') is True and
+                    all(result['capabilities'].get(k) is True for k in DEVICE_ACTIONS))
+                if authorization is not None:
+                    result['authorization'] = authorization
             self.device_respond(result)
         elif device_path(self.path) in DEVICE_ASSETS:
             self.respond(200, DEVICE_ASSETS[device_path(self.path)], 'text/javascript; charset=utf-8')

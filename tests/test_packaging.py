@@ -68,6 +68,27 @@ class Packaging(unittest.TestCase):
                 build_fpk.stage(ROOT,path/'version','a'*40,'0.1.0; bad')
             self.assertEqual(build_fpk.stage(ROOT,path/'ok','a'*40,'0.1.1')['version'],'0.1.1')
 
+    def test_install_upgrade_generation_rotates_and_upgrade_invalidates(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            dest=Path(d)/'app'
+            dest.mkdir()
+            (dest/'server/device-ui').mkdir(parents=True)
+            for name in ('server/launch.py','server/server.py','server/index.html',
+                         'server/device-ui/controller.mjs','build-info.json'):
+                (dest/name).write_text('fixture')
+            env={**os.environ,'TRIM_APPDEST':str(dest)}
+            def callback(name):
+                subprocess.run(['/bin/sh',str(ROOT/'adapters/fnos/cmd'/name)],env=env,check=True)
+            marker=dest/'.authorization-generation'
+            callback('install_callback')
+            first=marker.read_text()
+            self.assertRegex(first,r'^[0-9a-f]{64}\n$')
+            callback('upgrade_init')
+            self.assertFalse(marker.exists())
+            callback('upgrade_callback')
+            self.assertNotEqual(marker.read_text(),first)
+
     def test_patch_fingerprint_fails_closed(self):
         with tempfile.TemporaryDirectory() as d, patch.object(build_fpk,'PATCH_SHA','0'*64):
             with self.assertRaises(ValueError):
@@ -200,6 +221,10 @@ class P421Packaging(unittest.TestCase):
             self.assertIn('isolated package path alias',(iso/'cmd/main').read_text())
             build_profiles.stage_deployment(ROOT,d/'deployment',p)
             build_profiles.stage_deployment(ROOT,d/'prod-deployment',one['build_profile'])
+            self.assertTrue((d/'prod-deployment/helpers/production_gate_config.py').is_file())
+            self.assertTrue((d/'prod-deployment/systemd/codex-mobile-link-authorization.timer').is_file())
+            self.assertFalse((d/'deployment/helpers/production_gate_config.py').exists())
+            self.assertFalse(any('authorization' in item.name for item in (d/'deployment/systemd').iterdir()))
             for package,bundle,mode in ((prod,d/'prod-deployment','production'),
                                          (iso,d/'deployment','isolated-test')):
                 policy=package/'app/server/production_gate.py'
