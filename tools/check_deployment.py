@@ -14,6 +14,8 @@ HELPERS = (
     '/usr/local/libexec/agent-access-manager/token-server.py',
     '/usr/local/libexec/agent-access-manager/production_gate.py',
 )
+RECOVERY = ('/usr/local/libexec/agent-access-manager/production_gate_config.py',)
+RECOVERY_UNITS = tuple('/etc/systemd/system/codex-mobile-link-authorization.'+suffix for suffix in ('service','timer'))
 REPAIR = ('/usr/local/libexec/codex-mobile-link/repair.py',
           '/usr/local/libexec/codex-mobile-link/linkprobe.py')
 UNITS = tuple('/etc/systemd/system/codex-mobile-link-'+name+'.'+suffix
@@ -40,7 +42,8 @@ EXPECTED = {
     HELPERS[3]:'adapters/fnos/server/production_gate.py',
     REPAIR[0]:'adapters/fnos/repair/repair.py',
     REPAIR[1]:'adapters/fnos/server/linkprobe.py',
-    **{name:'deploy/systemd/'+Path(name).name for name in UNITS+REPAIR_UNITS},
+    RECOVERY[0]:'tools/production_gate_config.py',
+    **{name:'deploy/systemd/'+Path(name).name for name in UNITS+REPAIR_UNITS+RECOVERY_UNITS},
 }
 
 def same_bytes(path, source):
@@ -104,7 +107,7 @@ def main():
         if args.repair:
             p.error('isolated repair not enabled')
         return int(not check_isolated(args.isolated_bundle))
-    paths=HELPERS+UNITS+('/etc/agent-access-manager/settings.env',)
+    paths=HELPERS+UNITS+RECOVERY+RECOVERY_UNITS+('/etc/agent-access-manager/settings.env',)
     if args.repair:
         paths+=REPAIR+REPAIR_UNITS
     bad=False

@@ -10,13 +10,13 @@ export function sortSnapshot(snapshot) {
 }
 
 export function createDeviceModel(api, notify, confirm) {
-  let state=null, busy=false, unavailable=false, message=null;
-  const emit=()=>notify({state,busy,unavailable,message});
+  let state=null, busy=false, unavailable=false, message=null, authorization=null;
+  const emit=()=>notify({state,busy,unavailable,message,authorization});
   const allowed=(snapshot,action,ref)=>snapshot?.capabilities[action]===true &&
     (action==='revoke'?snapshot.authorized:snapshot.pending).some(row=>row.ref===ref);
   async function read() {
-    try { state=sortSnapshot(await api.list()); unavailable=false; return true; }
-    catch { state=null; unavailable=true; return false; }
+    try { state=sortSnapshot(await api.list()); authorization=state.authorization||null; unavailable=false; return true; }
+    catch(error) { state=null; authorization=error.authorization||null; unavailable=true; return false; }
   }
   return {
     async refresh() {

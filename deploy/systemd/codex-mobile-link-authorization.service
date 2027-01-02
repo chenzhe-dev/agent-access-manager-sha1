@@ -1,0 +1,19 @@
+[Unit]
+Description=AAM root authorization revalidation (no device mutations)
+After=network.target codex-mobile-link-device.socket
+ConditionPathExists=/usr/local/libexec/agent-access-manager/production_gate_config.py
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/python3 -E -s /usr/local/libexec/agent-access-manager/production_gate_config.py recover
+TimeoutStartSec=60
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+RuntimeDirectory=agent-access-manager
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+ReadWritePaths=/etc/agent-access-manager /run/agent-access-manager
+UMask=0077

@@ -88,3 +88,23 @@ test('sorting by requestedAt and lastSeenAt with approvedAt fallback, invalid la
  check();await h.model.refresh();check();await h.model.operate('approve',a);check();
  assert.deepEqual(pending.map(r=>r.ref),[d,c,b,a]);assert.deepEqual(authorized.map(r=>r.ref),[d,c,b,a,e]);
 });
+
+test('production recovery status is descriptive and can only narrow real capabilities',async()=>{
+ const {authorizationText}=await import('../adapters/fnos/server/device-ui/view.mjs');
+ for(const authorization of ['disabled','checking','error','needs_reauthorization']){
+  const api=createApi(async url=>reply(url.endsWith('/capabilities')?snapshot({authorization}):snapshot()));
+  const result=await api.list();assert.equal(result.authorization,authorization);
+  assert.equal(result.capabilities.approve,false);assert.ok(authorizationText(authorization));
+ }
+ const api=createApi(async url=>reply(url.endsWith('/capabilities')?snapshot({authorization:'enabled'}):snapshot({capabilities:{...caps,approve:false}})));
+ const result=await api.list();assert.equal(result.authorization,'error');assert.equal(result.capabilities.deny,false);
+ const good=createApi(async url=>reply(url.endsWith('/capabilities')?snapshot({authorization:'enabled'}):snapshot()));
+ assert.equal((await good.list()).capabilities.approve,true);
+});
+test('failed listing retains only sanitized authorization state and no stale write capability',async()=>{
+ const api=createApi(async url=>url.endsWith('/capabilities')?reply({ok:false,authorization:'checking'},503):reply({ok:false},503));
+ let last;const model=createDeviceModel(api,state=>last=state,async()=>true);
+ await model.refresh();assert.equal(last.state,null);assert.equal(last.authorization,'checking');assert.equal(last.unavailable,true);
+ const malformed=createApi(async()=>reply({ok:false,authorization:'secret fixture'},503));
+ await assert.rejects(malformed.list(),err=>err.authorization===null);
+});

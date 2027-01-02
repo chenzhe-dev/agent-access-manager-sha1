@@ -76,7 +76,7 @@ settings 文件，再启动。无 CA 时页面仍可启动，地址检查失败�
 检查所有 cmd 回调实际 0755；启动返回成功且真正管理员页面可访问；缺少身份头
 的 Socket 请求返回 403；停止后 PID 不运行、Socket 消失；重复启停；
 启动失败（缺文件/权限/非法配置）不得留下可用假状态。
-升级和卸载由 fnOS 负责包事务；回调只检查/停止本包，不修改外部服务或授权数据。
+升级和卸载由 fnOS 负责包事务；回调只检查/停止本包及更新/清除本包安装代次，不修改外部服务或真实授权数据。
 不以回调 exit 0 代替应用中心真实状态。失败先检查 status、PID、Socket、
 应用中心事务；只清理确认属于本包的残留，不盲删活跃 Socket。
 回调不会自动安装或卸载 root helper。
@@ -99,6 +99,8 @@ settings 文件，再启动。无 CA 时页面仍可启动，地址检查失败�
 |---|---|
 | adapters/fnos/device/device-service.py、device-query.mjs | /usr/local/libexec/agent-access-manager/ |
 | adapters/fnos/server/production_gate.py（同一构建的 deployment/helpers/production_gate.py） | /usr/local/libexec/agent-access-manager/ |
+| V1.1 指令 22 production deployment/helpers/production_gate_config.py | /usr/local/libexec/agent-access-manager/ |
+| V1.1 指令 22 production deployment/systemd/codex-mobile-link-authorization.service、.timer | /etc/systemd/system/ |
 | adapters/fnos/server/token-server.py | /usr/local/libexec/agent-access-manager/ |
 | deploy/systemd/codex-mobile-link-device.*、codex-mobile-link-token.* | /etc/systemd/system/ |
 | deploy/settings.env.example（人工填写） | /etc/agent-access-manager/settings.env |
@@ -126,13 +128,13 @@ helper 异常退出由 systemd 恢复，不自动重发修改请求。root 修�
 
 FPK launcher 不执行 settings shell 代码，根路径须可信；仍强制
 TEST_WRITES=0。production 构建在 HTTP 和 helper 均不使用 TEST_WRITES
-作为写授权；默认 root 运行期生产授权文件缺失，保持 0/0 只读。
+作为写授权；默认 root 持久授权与运行许可文件均缺失，保持 0/0 只读。V1.1 恢复 timer 须由管理员独立安装和启动，仅恢复已审同一安装的有效持久授权；启动 timer 不等于授权。旧版 v1.0.2 不具备自动恢复。
 helper 默认 legacy、TEST_WRITES=0。固定补丁后的服务可选择 patched mode
 进行只读查询（审核 root unit/drop-in，授权文件缺失）；独立隔离功能验收
 使用 isolated-test 业务夹具，保持既有隔离开关，不接触生产。
 旧版继续走 legacy 查询；指纹不符明确不可用。安装、升级及回退不得开启写。
 
-生产写授权的正式配置、TLS/Origin 证据要求、双门准备、关闭与状态查询见
+生产写授权的正式配置、TLS/Origin 证据要求、启用、关闭、重新核验与状态查询见
 [生产设备审批启用指南](PRODUCTION_DEVICE_APPROVAL.md)。
 本轮开发不代表已批准生产启用。须先在独立 fnOS 实例验收 production
 构建代码路径，随后由用户单独批准实际生产变更。

@@ -23,7 +23,7 @@
 
 口令读取服务使用独立进程和 socket 权限，不需要给应用进程读取整个 Codex 用户目录的权限。它只返回当前配置中的 `AUTH_TOKEN`，不打印口令。响应设置 `Cache-Control: no-store`，口令复制仅在用户点击后请求。
 
-设备管理 API 通过可信 fnOS 网关复用管理员身份；写入由 HTTP 服务与设备 helper 独立验证 root 管理的运行期授权，并核对可信 HTTPS Origin、上游版本及状态 revision。Codex Mobile 是唯一认证与授权后端，AAM 不直接写授权文件或建立影子名单。安装默认只读；正式开启、关闭及重启后的重新授权见 [生产设备审批](PRODUCTION_DEVICE_APPROVAL.md)，接口及部分失败处理见 [设备审批 API](DEVICE_APPROVAL_API.md)。
+设备管理 API 通过可信 fnOS 网关复用管理员身份；写入由 HTTP 服务与设备 helper 独立验证 root 管理的运行期授权，并核对可信 HTTPS Origin、上游版本及状态 revision。Codex Mobile 是唯一认证与授权后端，AAM 不直接写授权文件或建立影子名单。安装默认只读；正式开启、关闭及重启后的重新核验见 [生产设备审批](PRODUCTION_DEVICE_APPROVAL.md)，接口及部分失败处理见 [设备审批 API](DEVICE_APPROVAL_API.md)。
 
 可选修复服务以 root 运行，socket 仅允许应用用户连接。连接仅作为触发信号，不接收用户提供的路径、命令或证书内容。修复操作包含 45 秒节流、候选证书验证、原子替换及失败回滚；它仍会重载 nginx 或重启 Codex Mobile，应在了解现有部署后启用。
 
@@ -34,6 +34,10 @@
 - 网络/证书页共用现有 HTTPS 与 WebSocket 联合检查，不推断进程、单独证书有效期或设备在线状态。修复由管理员在证书页确认后调用现有接口并有限轮询，初次检查不自动发起修复。设置页仅展示现有集成和真实设备管理能力。
 - `device-ui/` 仍使用原有设备 API、revision 与双层门禁；模型仅排序返回的快照，待审批按 requestedAt，已授权按有效 lastSeenAt（否则 approvedAt）降序，无有效时间末尾，同时间按引用升序。后端和上游数据不变。
 - 新静态资源沿用管理员校验、no-store、固定路由白名单；生产和隔离构建均包含这些资源，隔离构建替换 API 前缀。不引入新依赖。
+
+### V1.1 生产授权恢复（指令 22，用户待验收）
+
+生产部署附带独立 root worker 与 systemd timer（隔离构建不附带）。root 持久意愿只记录管理员批准的同一安装、版本、代码/上游/配置/信任指纹；每次恢复重新发现实际 HTTP listener 和 helper MainPID、降权只读查询上游、核验 TLS，生成当前 boot/UID/PID/start time 的许可。共同排他锁串行化启用、关闭与恢复，关闭先删意愿，版本/安装代次失配阻断旧意愿。普通应用不创建 root 文件或运行 root 工具；两层继续逐次独立校验，不改变上游设备认证协议。见 [生产设备审批](PRODUCTION_DEVICE_APPROVAL.md)。
 
 ## 当前限制
 

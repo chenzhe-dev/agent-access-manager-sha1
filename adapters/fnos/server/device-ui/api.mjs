@@ -1,5 +1,7 @@
 // Same-origin AAM contract only. No credentials or upstream details in UI.
 const BASE = '/app/codex-mobile-link/api/device-approval/v1';
+const authorizationStates=['enabled','disabled','checking','error','needs_reauthorization'];
+const readAuthorization=value=>authorizationStates.includes(value)?value:null;
 const ACTIONS = ['approve', 'deny', 'revoke'];
 export const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const caps = value => value && ['list', ...ACTIONS].every(k => typeof value[k] === 'boolean');
@@ -62,11 +64,19 @@ export function createApi(fetcher=fetch, timeout=10000) {
     async list() {
       const [a,b] = await Promise.all([request('/devices'),request('/capabilities')]);
       if (a.status!==200 || b.status!==200 || b.body?.ok!==true || !caps(b.body.capabilities) ||
-          !b.body.capabilities.list) throw Error('service_unavailable');
+          !b.body.capabilities.list) {
+        const error=Error('service_unavailable');
+        error.authorization=readAuthorization(b.body?.authorization);
+        if(error.authorization==='enabled')error.authorization='error';
+        throw error;
+      }
       const state=parseList(a.body);
       // Both reads must advertise permission; no legacy or unknown mode may open writes.
       state.capabilities=Object.fromEntries(['list',...ACTIONS].map(k=>[k,
         k==='list'||(state.mode==='live' && b.body.mode==='live' && state.capabilities[k] && b.body.capabilities[k])]));
+      state.authorization=readAuthorization(b.body.authorization);
+      if(state.authorization==='enabled'&&!ACTIONS.every(k=>state.capabilities[k]))state.authorization='error';
+      if(state.authorization&&state.authorization!=='enabled')for(const key of ACTIONS)state.capabilities[key]=false;
       return state;
     },
     async mutate(action,ref,revision) {

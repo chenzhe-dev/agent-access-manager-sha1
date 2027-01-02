@@ -1,3 +1,11 @@
+const authorizationLabel={
+  enabled:'设备审批已启用',
+  disabled:'设备审批未启用 · 管理员可通过本机工具授权',
+  checking:'正在核验授权 · 当前只读',
+  error:'授权条件异常，当前只读 · 请检查服务、TLS 和恢复状态',
+  needs_reauthorization:'需要管理员重新授权 · 请核对版本、指纹及配置'
+};
+export function authorizationText(value){return authorizationLabel[value]||null;}
 const typeLabel={android:'Android',ios:'iOS',windows:'Windows',mac:'Mac',linux:'Linux',unknown:'未知类型（上游无可识别信息）'};
 const actions={approve:'批准',deny:'拒绝',revoke:'撤销授权'};
 const resultText={success:'操作已确认完成。',failed:'请求未通过，未执行操作。',not_executed:'操作未执行，请检查当前能力或服务状态。',
@@ -26,13 +34,13 @@ export function createView(root, operate) {
       item.append(details,buttons);target.append(item);
     }
   }
-  return ({state,busy,unavailable,message})=>{
+  return ({state,busy,unavailable,message,authorization})=>{
     el('device-refresh').disabled=busy;
     el('device-pending-count').textContent=state?String(state.pending.length):'—';
     el('device-authorized-count').textContent=state?String(state.authorized.length):'—';
-    el('device-state').textContent=unavailable?'设备服务暂不可用，请刷新重试。':!state?'正在读取设备状态…':
+    el('device-state').textContent=(authorizationText(authorization)?authorizationText(authorization)+(unavailable?' · 设备列表暂不可用':''):null)||(unavailable?'设备服务暂不可用，请刷新重试。':!state?'正在读取设备状态…':
       (state.mode==='legacy'?'原版兼容 · 只读模式':
-        ['approve','deny','revoke'].some(k=>state.capabilities[k])?'管理接口可用 · 按权限操作':'只读模式 · 写操作未开放');
+        ['approve','deny','revoke'].some(k=>state.capabilities[k])?'管理接口可用 · 按权限操作':'只读模式 · 写操作未开放'));
     el('device-updated').textContent=state?'数据读取：'+time(state.observedAt)+(state.push==='pending'?' · 推送清理待完成':''):'';
     if(state){rows(el('device-pending'),state.pending,state,busy,true);rows(el('device-authorized'),state.authorized,state,busy,false);}
     else {el('device-pending').replaceChildren();el('device-authorized').replaceChildren();}
@@ -49,14 +57,14 @@ export function createView(root, operate) {
 }
 
 
-export function renderDeviceSummary(document,{state,unavailable}) {
+export function renderDeviceSummary(document,{state,unavailable,authorization}) {
   const el=id=>document.getElementById(id);
   el('overview-devices').textContent=state?
     `待审批 ${state.pending.length} · 已授权 ${state.authorized.length}`:
     unavailable?'设备服务暂不可用':'正在读取设备状态…';
-  const capability=!state?(unavailable?'管理能力未知':'正在读取管理能力…'):
+  const capability=authorizationText(authorization)||(!state?(unavailable?'管理能力未知':'正在读取管理能力…'):
     state.mode==='legacy'?'原版兼容 · 只读模式':
-    ['approve','deny','revoke'].some(k=>state.capabilities[k])?'管理接口可用 · 按权限操作':'只读模式 · 写操作未开放';
+    ['approve','deny','revoke'].some(k=>state.capabilities[k])?'管理接口可用 · 按权限操作':'只读模式 · 写操作未开放');
   el('overview-capability').textContent=capability;
   el('settings-capability').textContent=capability;
 }

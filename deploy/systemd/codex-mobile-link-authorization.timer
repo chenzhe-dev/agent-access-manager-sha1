@@ -1,0 +1,11 @@
+[Unit]
+Description=Revalidate explicitly approved AAM installation after boot and service restarts
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=15s
+AccuracySec=1s
+Unit=codex-mobile-link-authorization.service
+
+[Install]
+WantedBy=timers.target
