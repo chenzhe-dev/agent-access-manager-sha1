@@ -1,12 +1,15 @@
 import {createAccessApi} from './api.mjs';
 import {createAccessModel} from './access-model.mjs';
 import {createNavigation} from './navigation.mjs';
+import {createNetworkView} from '../network-ui/view.mjs';
 const el=id=>document.getElementById(id);
 const api=createAccessApi();
+const network=createNetworkView(document);
 const url=el('url'), link=el('open'), copy=el('copy');
 const healthText={unchecked:'尚未检查',checking:'正在检查连接…',ready:'HTTPS / WebSocket 已就绪',
   unready:'连接尚未就绪',error:'连接检查失败'};
 const model=createAccessModel(api,state=>{
+  network.diagnostic(state.diagnostic,state.busy,state.health==='error');
   url.value=state.url||'';
   url.hidden=copy.hidden=link.hidden=!state.url;
   copy.disabled=!state.url;
@@ -14,7 +17,7 @@ const model=createAccessModel(api,state=>{
   el('refresh').disabled=state.busy;
   el('hide-address').hidden=!state.url&&!state.busy;
   el('status').textContent=state.message;
-  for(const id of ['overview-health','network-health','certificate-health'])
+  for(const id of ['overview-health','certificate-health'])
     el(id).textContent=healthText[state.health]+(state.detail?' · '+state.detail:'');
   el('network-check').disabled=el('certificate-check').disabled=state.busy;
   el('certificate-repair').disabled=state.busy||!state.repairable;

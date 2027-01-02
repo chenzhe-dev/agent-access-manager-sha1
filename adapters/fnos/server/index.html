@@ -66,11 +66,24 @@
   </section>
   </section>
   <section id="page-network" data-panel="network" aria-label="网络管理" hidden>
-    <section class="card"><h2>网络与连接诊断</h2><p id="network-health" role="status">正在检查…</p><button type="button" id="network-check">重新检查连接</button><p class="muted">当前检查公网 IPv6 与 HTTPS / WebSocket 是否联合就绪，不提供持续地址监测。</p></section>
+    <section class="card"><h2>网络状态</h2>
+      <p id="network-notice" role="status">尚未读取网络状态。</p>
+      <dl id="network-inventory" class="network-list"></dl>
+      <div class="actions"><button id="network-refresh" type="button">刷新监测结果</button><button id="network-reveal" type="button">查看接口地址</button><button id="network-hide" type="button" hidden>隐藏接口地址</button></div>
+      <p class="muted">后台每 60 秒检查指定接口；公网候选不是外网可达性证明。地址默认隐藏。</p>
+      <dl id="network-addresses" class="network-list"></dl>
+    </section>
+    <section class="card"><h2>连接诊断</h2>
+      <p id="network-health" role="status">正在检查…</p>
+      <dl id="network-stages" class="network-list"></dl>
+      <p id="network-diagnostic-time" class="muted"></p>
+      <button type="button" id="network-check">重新检查连接</button>
+      <p class="muted">从 NAS 检查 TCP、可信 TLS、HTTPS 响应及 WebSocket 升级，不验证外部互联网可达性，也不代表 Socket.IO 已认证登录。</p>
+    </section>
     <div id="network-access"></div>
   </section>
   <section id="page-certificates" data-panel="certificates" aria-label="证书管理" hidden>
-    <section class="card"><h2>证书与可信连接</h2><p id="certificate-health" role="status">正在检查…</p><p class="muted">现有接口仅提供联合连接检查，不能单独确认有效期、SAN 或证书链详细信息。</p>
+    <section class="card"><h2>证书与可信连接</h2><p id="certificate-health" role="status">正在检查…</p><p class="muted">可在网络管理查看 TLS 验证结果；证书有效期、SAN 和信任链详细信息将在后续版本完善。</p>
       <div class="actions"><button type="button" id="certificate-check">检查连接</button><button type="button" id="certificate-repair" disabled>修复证书或来源白名单</button></div>
       <p class="muted">修复需要已配置的辅助服务，可能重载或重启服务。</p>
     </section>

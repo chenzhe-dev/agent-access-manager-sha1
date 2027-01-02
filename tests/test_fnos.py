@@ -113,18 +113,19 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(obj.result[0], 403)
 
     def test_no_public_address_is_reported(self):
-        with patch.object(app, 'public_addresses', return_value=[]):
+        report={'address':{'status':'abnormal','reason':'no_candidate'},'service':{'port':3443},'repairable':False}
+        with patch.object(app, 'network_diagnostic', return_value=report):
             self.assertIn('error', app.current_link())
 
     def test_address_only_returned_after_readiness_check(self):
-        addresses = ['2001:db8::1', '2001:db8::2']
-        with patch.object(app, 'public_addresses', return_value=addresses), patch.object(
-                app, 'websocket_ready', side_effect=[False, True]):
-            self.assertEqual(app.current_link(), {'url': 'https://[2001:db8::2]:3443/'})
+        report={'url':'https://[2001:db8::2]:3443/','ready':True}
+        with patch.object(app, 'network_diagnostic', return_value=report) as call:
+            self.assertEqual(app.current_link(), {'url': report['url'],'diagnostic':{'ready':True}})
+            call.assert_called_once_with(reveal=True)
 
     def test_unready_service_is_repairable(self):
-        with patch.object(app, 'public_addresses', return_value=['2001:db8::1']), patch.object(
-                app, 'websocket_ready', return_value=False):
+        report={'address':{'status':'normal','reason':None},'service':{'port':3443},'repairable':True}
+        with patch.object(app, 'network_diagnostic', return_value=report):
             self.assertTrue(app.current_link()['repairable'])
 
 

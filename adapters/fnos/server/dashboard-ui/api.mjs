@@ -1,3 +1,4 @@
+import {createNetworkApi,parseDiagnostic} from '../network-ui/api.mjs';
 const BASE='/app/codex-mobile-link';
 export function createAccessApi(fetcher=fetch, timeout=10000) {
   async function request(path, post=false) {
@@ -19,11 +20,23 @@ export function createAccessApi(fetcher=fetch, timeout=10000) {
         const url=new URL(result.url);
         if(url.protocol!=='https:'||!url.hostname.startsWith('[')||url.username||url.password||
           url.pathname!=='/'||url.search||url.hash)throw Error('invalid_address');
-        return {url:url.href};
+        const diagnostic=parseDiagnostic(result.diagnostic);
+        if(!diagnostic.ready||Number(url.port||443)!==diagnostic.service.port)throw Error('invalid_address');
+        return {url:url.href,ready:true,diagnostic};
       }
-      if(response.status===503&&typeof result?.error==='string')return {error:result.error,repairable:result.repairable===true};
+      if(response.status===503&&typeof result?.error==='string'){
+        const diagnostic=parseDiagnostic(result.diagnostic);
+        if(diagnostic.ready)throw Error('invalid_response');
+        return {error:result.error,repairable:diagnostic.repairable,diagnostic};
+      }
       throw Error('invalid_response');
     } finally {clearTimeout(timer);}
   }
-  return {check:()=>request('/current'), repair:()=>request('/repair',true), token:()=>request('/copy-token',true)};
+  const network=createNetworkApi(fetcher,timeout);
+  return {check:async(reveal=false)=>{
+    if(reveal)return request('/current');
+    const diagnostic=await network.diagnostic();
+    return {ready:diagnostic.ready,diagnostic,repairable:diagnostic.repairable,
+      error:diagnostic.ready?'':'连接未就绪或无法确认，请查看网络诊断。'};
+  }, repair:()=>request('/repair',true), token:()=>request('/copy-token',true)};
 }

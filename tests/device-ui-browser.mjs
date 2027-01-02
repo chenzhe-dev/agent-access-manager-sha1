@@ -17,10 +17,18 @@ const server=createServer(async(req,res)=>{
   const path=req.url.slice(base.length);
   const json=(body,status=200)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body));};
   if(path==='dashboard-ui/logo.png'){res.writeHead(200,{'Content-Type':'image/png'});res.end(await readFile(root+'../ui/images/icon_64.png'));return;}
-  if(req.url===base||/^device-ui\/(api|model|view|controller)\.mjs$/.test(path)||/^dashboard-ui\/(api|access-model|navigation|controller)\.mjs$/.test(path)||path==='dashboard-ui/style.css'){
+  if(req.url===base||/^device-ui\/(api|model|view|controller)\.mjs$/.test(path)||/^dashboard-ui\/(api|access-model|navigation|controller)\.mjs$/.test(path)||/^network-ui\/(api|model|view)\.mjs$/.test(path)||path==='dashboard-ui/style.css'){
     const name=path||'index.html';res.writeHead(200,{'Content-Type':name.endsWith('mjs')?'text/javascript':name.endsWith('css')?'text/css':'text/html'});res.end(await readFile(root+name));return;
   }
-  if(path==='current')return json({url:'https://[2001:db8::1]:3443/',repairable:false});
+  const service={service:'Codex Mobile',scheme:'https',port:3443,target:'interface_ipv6_candidates'};
+  const stage={status:'normal',reason:null};
+  const diagnostic={scope:'nas_local',ready:true,repairable:false,checkedAt:Date.now(),service,address:stage,
+    stages:{tcp:stage,tls:stage,https:stage,websocket:stage},attempted:1,candidateCount:1,certificateFailures:0,unreadyTargets:0};
+  if(path==='current')return json({url:'https://[2001:db8::1]:3443/',diagnostic});
+  if(path==='api/network/v1/diagnostic')return json(diagnostic);
+  if(path==='api/network/v1/status')return json({interface:'eth0',interfaces:[{name:'eth0',state:'UP',administrativeUp:true}],
+    state:'normal',reason:null,checkedAt:Date.now(),lastValidAt:Date.now(),recoveredAt:null,lastChange:null,candidateCount:1,
+    revealed:false,service,addresses:[{family:6,prefixLength:64,type:'global_unicast',status:'available',temporary:false,deprecated:false,candidate:true}]});
   if(!path.startsWith('api/device-approval/v1/'))return json({},404);
   const op=path.split('/').at(-1);
   if(fail)return json({ok:false},503);

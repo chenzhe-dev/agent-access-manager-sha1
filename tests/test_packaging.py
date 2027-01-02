@@ -216,6 +216,12 @@ class P421Packaging(unittest.TestCase):
             dashboard_api=(iso/'app/server/dashboard-ui/api.mjs').read_text()
             self.assertIn('/app/aam-isolated-test',dashboard_api)
             self.assertNotIn('/app/codex-mobile-link',dashboard_api)
+            for package in (prod,iso):
+                for name in ('host_network.py','network_monitor.py','agent_network.py','network-ui/api.mjs','network-ui/model.mjs','network-ui/view.mjs'):
+                    self.assertTrue((package/'app/server'/name).is_file(),name)
+            network_api=(iso/'app/server/network-ui/api.mjs').read_text()
+            self.assertIn('/app/aam-isolated-test/api/network/v1',network_api)
+            self.assertNotIn('/app/codex-mobile-link',network_api)
             self.assertNotIn('/run/codex-mobile-link-',(iso/'app/server/server.py').read_text())
             self.assertIn("env['AAM_DEVICE_ADMIN_TEST_WRITES']='0'",(iso/'app/server/launch.py').read_text())
             self.assertIn('isolated package path alias',(iso/'cmd/main').read_text())

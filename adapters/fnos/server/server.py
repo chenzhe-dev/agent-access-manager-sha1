@@ -8,12 +8,12 @@ import signal
 import socket
 import socketserver
 import stat
-import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlsplit
 
-from linkprobe import PORT, public_addresses, websocket_ready
+from network_monitor import NetworkMonitor, public_snapshot
+from agent_network import diagnose, service_config
 import production_gate
 import device_notes
 
@@ -36,6 +36,12 @@ DEVICE_BASE = '/api/device-approval/v1'
 DEVICE_SOCKET = '/run/codex-mobile-link-device.sock'
 DEVICE_ACTIONS = ('approve', 'deny', 'revoke')
 DEVICE_MAX_RESPONSE = 256 * 1024
+NETWORK_BASE = '/api/network/v1'
+NETWORK = NetworkMonitor()
+NETWORK_ASSETS = {
+    '/network-ui/' + name: (HERE / 'network-ui' / name).read_bytes()
+    for name in ('api.mjs', 'model.mjs', 'view.mjs')
+}
 
 
 def device_error(code, outcome='failed'):
@@ -202,21 +208,20 @@ def device_origin(headers):
 
 
 
+def network_diagnostic(reveal=False):
+    return diagnose(NETWORK.refresh(), reveal=reveal)
+
+
 def current_link():
-    try:
-        addresses = public_addresses()
-    except (ValueError, OSError, subprocess.SubprocessError):
-        return {'error': '无法读取 NAS 的公网 IPv6，请稍后刷新。'}
-    if not addresses:
-        return {'error': 'NAS 目前没有可用的公网 IPv6。'}
-    for address in addresses:
-        origin = f'https://[{address}]:{PORT}'
-        try:
-            if websocket_ready(address, origin):
-                return {'url': f'{origin}/'}
-        except (OSError, ValueError, http.client.HTTPException):
-            continue
-    return {'repairable': True, 'error': 'Codex Chat 的 HTTPS 或 WebSocket 尚未就绪。'}
+    report = network_diagnostic(reveal=True)
+    # Retain the original successful URL/error response contract for callers.
+    if 'url' in report:
+        return {'url': report['url'], 'diagnostic': {k:v for k,v in report.items() if k!='url'}}
+    error = ('NAS 目前没有有效的稳定公网 IPv6 候选。' if report['address']['reason']=='no_candidate'
+             else '无法读取指定网络接口或接口不可用。' if report['address']['status'] != 'normal'
+             else 'Agent 服务端口未配置或无效。' if report['service']['port'] is None
+             else 'Codex Chat 的 HTTPS 或 WebSocket 尚未就绪。')
+    return {'error': error, 'repairable': report['repairable'], 'diagnostic': report}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -241,6 +246,19 @@ class Handler(BaseHTTPRequestHandler):
             elif result['ok']:
                 result = device_notes.enrich(result)
             self.device_respond(result)
+        elif device_path(self.path) == NETWORK_BASE + '/status':
+            result = {**public_snapshot(NETWORK.snapshot()), 'service': service_config()}
+            self.respond(200, json.dumps(result).encode(), 'application/json')
+        elif device_path(self.path) == NETWORK_BASE + '/addresses':
+            if (self.headers.get_all('X-AAM-Network-View') != ['1']
+                    or self.headers.get_all('Sec-Fetch-Site') not in (None, ['same-origin'])):
+                return self.respond(403, b'')
+            result = {**public_snapshot(NETWORK.refresh(), reveal=True), 'service': service_config()}
+            self.respond(200, json.dumps(result).encode(), 'application/json')
+        elif device_path(self.path) == NETWORK_BASE + '/diagnostic':
+            self.respond(200, json.dumps(network_diagnostic()).encode(), 'application/json')
+        elif device_path(self.path) in NETWORK_ASSETS:
+            self.respond(200, NETWORK_ASSETS[device_path(self.path)], 'text/javascript; charset=utf-8')
         elif device_path(self.path) in DEVICE_ASSETS:
             self.respond(200, DEVICE_ASSETS[device_path(self.path)], 'text/javascript; charset=utf-8')
         elif device_path(self.path) in DASHBOARD_ASSETS:
@@ -395,8 +413,10 @@ def main():
     os.umask(0o177)
     with LocalServer(str(path), Handler) as server:
         try:
+            NETWORK.start()
             server.serve_forever()
         finally:
+            NETWORK.stop()
             path.unlink(missing_ok=True)
 
 
