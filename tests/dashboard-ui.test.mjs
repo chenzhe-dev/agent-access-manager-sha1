@@ -4,6 +4,8 @@ import {createAccessApi} from '../adapters/fnos/server/dashboard-ui/api.mjs';
 import {createAccessModel} from '../adapters/fnos/server/dashboard-ui/access-model.mjs';
 import {createNavigation} from '../adapters/fnos/server/dashboard-ui/navigation.mjs';
 const first='https://[2001:db8::1]:3443/', second='https://[2001:db8::2]:3443/';
+const phase={status:'normal',reason:null};
+const diagnostic={scope:'nas_local',ready:true,repairable:false,checkedAt:123,service:{service:'Codex Mobile',scheme:'https',port:3443,target:'interface_ipv6_candidates'},address:phase,stages:{tcp:phase,tls:phase,https:phase,websocket:phase},attempted:1,certificateFailures:0,unreadyTargets:0,candidateCount:1};
 function harness(check, repair=async()=>true){
   let state;const model=createAccessModel({check,repair},s=>state=s,async()=>{});
   return {model,state:()=>state};
@@ -40,10 +42,14 @@ test('explicit repair only: bounded polling, no URL disclosure, failures differe
   await stuck.model.repair();assert.equal(tries,21);assert.equal(stuck.state().health,'unready');
 });
 test('same origin no cache, token/repair explicit POST header, reject unsafe URL and unauthorized response',async()=>{
-  const calls=[];let response={status:200,ok:true,headers:{get:()=> 'application/json'},json:async()=>({url:first})};
+  const calls=[];let response={status:200,ok:true,headers:{get:()=> 'application/json'},json:async()=>diagnostic};
   const api=createAccessApi(async(path,options)=>{calls.push([path,options]);return response;});
-  assert.deepEqual(await api.check(),{url:first});
-  response={...response,json:async()=>({url:'javascript:alert(1)'})};await assert.rejects(api.check());
+  const checked=await api.check();assert.equal(checked.ready,true);assert.equal(checked.url,undefined);
+  assert.match(calls[0][0],/diagnostic$/);
+  response={...response,json:async()=>({url:first,diagnostic})};
+  assert.equal((await api.check(true)).url,first);
+  assert.match(calls[1][0],/current$/);
+  response={...response,json:async()=>({url:'javascript:alert(1)',diagnostic})};await assert.rejects(api.check(true));
   response={...response,status:403};await assert.rejects(api.check());
   response={status:202};assert.equal(await api.repair(),true);
   response={status:200,ok:true,headers:{get:()=> 'text/plain'},text:async()=> 'test-only'};assert.equal(await api.token(),'test-only');

@@ -6,7 +6,9 @@
 飞牛管理员 HTTPS 桌面
   └─ 应用网关 /app/codex-mobile-link
       └─ link.sock → server.py（应用账号）
-          ├─ linkprobe.py → HTTPS + WebSocket 就绪检查
+          ├─ host_network.py → 本机接口只读采集
+          ├─ network_monitor.py → 进程内 IPv6 候选变化监测
+          ├─ agent_network.py → TCP / TLS / HTTPS / WebSocket 诊断（复用 linkprobe CA）
           ├─ /run/codex-mobile-link-device.sock
           │   └─ device-service.py（nas-codex）→ 固定版本 Codex Mobile 设备管理适配
           │       ├─ legacy：只读查询
@@ -30,14 +32,18 @@
 ### V1.1 管理界面（指令 21）
 
 - `index.html` 为五个管理模块的页面结构，`dashboard-ui/navigation.mjs` 切换模块并在总览/网络管理复用同一地址卡片；不重复请求或创建隐藏地址副本。
-- `dashboard-ui/api.mjs` 只调用既有同源 `/current`、`/copy-token` 和 `/repair`；`access-model.mjs` 独立管理检查、显示与隐藏状态，`controller.mjs` 负责绑定界面与剪贴板。初次加载只做联合健康检查，不显示地址；每次查看重新 GET，失败清除地址；离开总览/网络管理自动隐藏。
-- 网络/证书页共用现有 HTTPS 与 WebSocket 联合检查，不推断进程、单独证书有效期或设备在线状态。修复由管理员在证书页确认后调用现有接口并有限轮询，初次检查不自动发起修复。设置页仅展示现有集成和真实设备管理能力。
+- `dashboard-ui/api.mjs` 通过同源网络诊断 API 和既有 `/current`、`/copy-token`、`/repair`；`access-model.mjs` 独立管理检查、显示与隐藏状态，`controller.mjs` 负责绑定界面与剪贴板。初次加载只做脱敏连接诊断，不显示地址；每次查看重新 GET，失败清除地址；离开总览/网络管理自动隐藏。
+- 网络/证书页共用连接诊断（网络页逐阶段显示），不推断进程、单独证书有效期或设备在线状态。修复由管理员在证书页确认后调用现有接口并有限轮询，初次检查不自动发起修复。设置页仅展示现有集成和真实设备管理能力。
 - `device-ui/` 仍使用原有设备 API、revision 与双层门禁；模型仅排序返回的快照，待审批按 requestedAt，已授权按有效 lastSeenAt（否则 approvedAt）降序，无有效时间末尾，同时间按引用升序。后端和上游数据不变。
 - 新静态资源沿用管理员校验、no-store、固定路由白名单；生产和隔离构建均包含这些资源，隔离构建替换 API 前缀。不引入新依赖。
 
 ### V1.1 生产授权恢复（指令 22，用户待验收）
 
 生产部署附带独立 root worker 与 systemd timer（隔离构建不附带）。root 持久意愿只记录管理员批准的同一安装、版本、代码/上游/配置/信任指纹；每次恢复重新发现实际 HTTP listener 和 helper MainPID、降权只读查询上游、核验 TLS，生成当前 boot/UID/PID/start time 的许可。共同排他锁串行化启用、关闭与恢复，关闭先删意愿，版本/安装代次失配阻断旧意愿。普通应用不创建 root 文件或运行 root 工具；两层继续逐次独立校验，不改变上游设备认证协议。见 [生产设备审批](PRODUCTION_DEVICE_APPROVAL.md)。
+
+### V1.1 网络管理（指令 24，用户待验收）
+
+宿主适配采集指定接口地址及内核状态；独立进程内监测模块仅比较有效候选集合，不把查询失败当作删除。Agent 连接适配仅检查当前候选与配置端口，验证 TLS 和 WebSocket 握手，不接受任意 URL、不验证公网外部可达性。HTTP/API 与网络前端模块默认返回脱敏快照；完整地址仅管理员显式查询时返回。没有新特权、存储、依赖或自动修复，设备适配协议 v3 不变。接口、时序、限制及人工验收见 [网络管理](NETWORK_MANAGEMENT.md)。
 
 ## 当前限制
 
